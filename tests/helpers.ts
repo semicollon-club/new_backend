@@ -10,10 +10,15 @@ const schemaSql = readFileSync(new URL("../src/db/schema.sql", import.meta.url),
 
 /** 실제 Supabase 와 같은 모양의 메모리 Postgres(pg-mem)로 저장소를 만든다. 테스트마다 새것. */
 export function makeStore() {
+  return makeStoreWithDb().store;
+}
+
+/** 저장소와 함께, 테스트에서 테이블을 직접 들여다볼 수 있는 pg-mem DB 도 돌려준다. */
+export function makeStoreWithDb() {
   const mem = newDb();
   mem.public.none(schemaSql);
   const { Pool } = mem.adapters.createPg();
-  return createPostgresStore(new Pool() as unknown as Queryable);
+  return { store: createPostgresStore(new Pool() as unknown as Queryable), mem };
 }
 
 /** 테스트마다 비어 있는 DB 로 앱을 새로 만든다. */
@@ -21,7 +26,13 @@ export function makeApp(overrides: { production?: boolean; cookieSameSite?: "lax
   const store = makeStore();
   const app = createApp({
     store,
-    config: { webOrigins: [FRONT_ORIGIN], production: false, cookieSameSite: "lax", ...overrides },
+    config: {
+      webOrigins: [FRONT_ORIGIN],
+      production: false,
+      cookieSameSite: "lax",
+      applicationCohort: "1기",
+      ...overrides,
+    },
   });
   return { app, store, agent: request.agent(app) };
 }

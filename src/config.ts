@@ -14,6 +14,8 @@ export interface Config {
    * 다른 사이트(예: semicollon.com ↔ *.up.railway.app)면 "none" 이어야 브라우저가 쿠키를 보낸다.
    */
   cookieSameSite: "lax" | "none";
+  /** 지금 모집 중인 기수. 지원서에 함께 저장된다 */
+  applicationCohort: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -38,5 +40,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl,
     production: env.NODE_ENV === "production",
     cookieSameSite: sameSite,
+    applicationCohort: env.APPLICATION_COHORT?.trim() || "1기",
   };
 }

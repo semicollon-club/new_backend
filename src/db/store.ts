@@ -21,6 +21,17 @@ export class DuplicateUsernameError extends Error {
   }
 }
 
+/** 부원 모집 지원서 (web.applications). 로그인 계정과 무관 — 비회원도 제출한다. */
+export interface ApplicationRecord {
+  id: string;
+  cohort: string;
+  name: string;
+  studentId: string;
+  major: string;
+  contact: string;
+  motivation: string;
+}
+
 export interface Store {
   /** 아이디가 이미 있으면 DuplicateUsernameError */
   insertUser(user: UserRecord): Promise<void>;
@@ -32,6 +43,9 @@ export interface Store {
   deleteSession(tokenHash: string): Promise<void>;
   /** 만료된 세션을 지우고 지운 개수를 돌려준다 */
   deleteExpiredSessions(now: Date): Promise<number>;
+
+  /** 지원서 저장. status 는 DB 기본값(pending), created_at 은 now() */
+  insertApplication(application: ApplicationRecord): Promise<void>;
 
   close(): Promise<void>;
 }

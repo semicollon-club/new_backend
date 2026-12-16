@@ -1,8 +1,14 @@
 import pg from "pg";
-import { DuplicateUsernameError, type SessionUser, type Store, type UserRecord } from "./store.js";
+import {
+  type ApplicationRecord,
+  DuplicateUsernameError,
+  type SessionUser,
+  type Store,
+  type UserRecord,
+} from "./store.js";
 
 // Supabase Postgres 구현.
-// - 테이블(web.users, web.sessions)은 이미 Supabase 에 만들어져 있다. 이 서버는 스키마를 만들거나
+// - 테이블(web.users, web.sessions, web.applications)은 이미 Supabase 에 만들어져 있다. 이 서버는 스키마를 만들거나
 //   바꾸지 않고 읽기·쓰기만 한다. 참고용 스키마: src/db/schema.sql
 // - 접속은 web_api role 로 한다. 이 role 은 web 스키마 테이블 DML 만 가능하다 (DDL·다른 스키마 불가).
 // - 테이블 이름에는 항상 web. 접두사를 붙인다 (search_path 에 의존하지 않는다).
@@ -72,6 +78,14 @@ export function createPostgresStore(db: Queryable): Store {
       return res.rowCount ?? 0;
     },
 
+    async insertApplication(a: ApplicationRecord) {
+      await db.query(
+        `insert into web.applications (id, cohort, name, student_id, major, contact, motivation)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [a.id, a.cohort, a.name, a.studentId, a.major, a.contact, a.motivation],
+      );
+    },
+
     async close() {
       await db.end();
     },
@@ -86,6 +100,7 @@ export async function openPostgresStore(connectionString: string): Promise<Store
   try {
     await pool.query("select 1 from web.users limit 0");
     await pool.query("select 1 from web.sessions limit 0");
+    await pool.query("select 1 from web.applications limit 0");
   } catch (e) {
     await pool.end();
     throw new Error(`DB 연결 확인 실패: ${(e as Error).message}`);

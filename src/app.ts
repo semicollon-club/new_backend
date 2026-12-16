@@ -1,5 +1,6 @@
 import cookieParser from "cookie-parser";
 import express, { type ErrorRequestHandler } from "express";
+import { createApplicationsRouter } from "./applications/router.js";
 import { createAuthRouter } from "./auth/router.js";
 import { createAuthService } from "./auth/service.js";
 import type { Config } from "./config.js";
@@ -13,7 +14,7 @@ import { originGuard } from "./http/originGuard.js";
  */
 export function createApp(deps: {
   store: Store;
-  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite">;
+  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort">;
 }) {
   const { store, config } = deps;
   const auth = createAuthService(store);
@@ -33,6 +34,7 @@ export function createApp(deps: {
   });
 
   app.use("/auth", createAuthRouter(auth, { production: config.production, sameSite: config.cookieSameSite }));
+  app.use("/applications", createApplicationsRouter(store, { cohort: config.applicationCohort }));
 
   // 모든 응답은 { error } 형태 — 프론트가 이 문구를 그대로 화면에 보여준다.
   app.use((_req, res) => {
