@@ -1,0 +1,57 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { FRONT_ORIGIN, makeApp } from "./helpers.js";
+
+describe("공통", () => {
+  it("GET /health", async () => {
+    const { app } = makeApp();
+    const res = await request(app).get("/health");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true });
+  });
+
+  it("없는 주소는 404 + { error }", async () => {
+    const { app } = makeApp();
+    const res = await request(app).get("/nope");
+    expect(res.status).toBe(404);
+    expect(typeof res.body.error).toBe("string");
+  });
+
+  it("깨진 JSON 은 400 + { error }", async () => {
+    const { app } = makeApp();
+    const res = await request(app)
+      .post("/auth/login")
+      .set("Content-Type", "application/json")
+      .send("{not json");
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("요청 형식이 올바르지 않아요.");
+  });
+});
+
+describe("CORS", () => {
+  it("허용된 origin 에는 origin 을 그대로 돌려주고 credentials 를 허용한다", async () => {
+    const { app } = makeApp();
+    const res = await request(app).get("/auth/me").set("Origin", FRONT_ORIGIN);
+    expect(res.headers["access-control-allow-origin"]).toBe(FRONT_ORIGIN);
+    expect(res.headers["access-control-allow-credentials"]).toBe("true");
+    expect(res.headers["vary"]).toMatch(/Origin/);
+  });
+
+  it("허용되지 않은 origin 에는 CORS 헤더를 붙이지 않는다", async () => {
+    const { app } = makeApp();
+    const res = await request(app).get("/auth/me").set("Origin", "https://evil.example");
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("프리플라이트(OPTIONS)는 204 와 Content-Type 헤더 허용", async () => {
+    const { app } = makeApp();
+    const res = await request(app)
+      .options("/auth/login")
+      .set("Origin", FRONT_ORIGIN)
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "content-type");
+    expect(res.status).toBe(204);
+    expect(res.headers["access-control-allow-origin"]).toBe(FRONT_ORIGIN);
+    expect(res.headers["access-control-allow-headers"]).toMatch(/Content-Type/);
+  });
+});

@@ -1,6 +1,5 @@
 // 저장소 인터페이스. 서비스 코드는 이 인터페이스만 알고, 실제 DB 는 모른다.
-// 지금은 SQLite 구현(sqlite.ts)만 있지만, 배포할 때 Postgres 구현을 같은 모양으로
-// 하나 더 만들고 index.ts 에서 갈아 끼우면 된다. 그래서 메서드는 모두 async 다.
+// 구현은 postgres.ts (Supabase). 테스트도 같은 구현을 pg-mem 위에서 돌린다.
 
 export interface UserRecord {
   id: string;

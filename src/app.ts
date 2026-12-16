@@ -1,0 +1,50 @@
+import cookieParser from "cookie-parser";
+import express, { type ErrorRequestHandler } from "express";
+import { createAuthRouter } from "./auth/router.js";
+import { createAuthService } from "./auth/service.js";
+import type { Config } from "./config.js";
+import type { Store } from "./db/store.js";
+import { cors } from "./http/cors.js";
+
+/**
+ * Express 앱 조립. listen 은 하지 않는다 — 실제 서버(index.ts)와 테스트(supertest)가
+ * 같은 앱을 쓰도록. 저장소(store)는 밖에서 주입한다.
+ */
+export function createApp(deps: { store: Store; config: Pick<Config, "webOrigins" | "production"> }) {
+  const { store, config } = deps;
+  const auth = createAuthService(store);
+
+  const app = express();
+  app.disable("x-powered-by");
+  // 배포 환경(Railway·Render 등)의 프록시 뒤에서 req.ip·프로토콜을 올바르게 읽기 위함.
+  app.set("trust proxy", 1);
+
+  app.use(cors(config.webOrigins));
+  app.use(express.json({ limit: "100kb" }));
+  app.use(cookieParser());
+
+  app.get("/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.use("/auth", createAuthRouter(auth, { production: config.production }));
+
+  // 모든 응답은 { error } 형태 — 프론트가 이 문구를 그대로 화면에 보여준다.
+  app.use((_req, res) => {
+    res.status(404).json({ error: "요청한 주소를 찾을 수 없어요." });
+  });
+
+  const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+    // express.json() 이 잘못된 JSON 을 만나면 status 400 짜리 오류를 넘긴다.
+    const status = (err as { status?: number }).status;
+    if (status === 400 || status === 413) {
+      res.status(status).json({ error: status === 413 ? "요청이 너무 커요." : "요청 형식이 올바르지 않아요." });
+      return;
+    }
+    console.error("[my_back] 처리하지 못한 오류:", err);
+    res.status(500).json({ error: "서버 오류가 발생했어요. 잠시 후 다시 시도해 주세요." });
+  };
+  app.use(onError);
+
+  return app;
+}

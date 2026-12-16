@@ -5,8 +5,8 @@ export interface Config {
   port: number;
   /** 쿠키 포함 요청을 허용할 프론트 origin 목록 */
   webOrigins: string[];
-  /** SQLite 파일 경로. ":memory:" 면 메모리 DB */
-  databasePath: string;
+  /** Supabase Postgres 접속 문자열 (web_api role) */
+  databaseUrl: string;
   /** true 면 세션 쿠키에 Secure 를 붙인다 (HTTPS 전용) */
   production: boolean;
 }
@@ -16,13 +16,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!Number.isInteger(port) || port <= 0) {
     throw new Error(`PORT 값이 올바르지 않습니다: ${env.PORT}`);
   }
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL 이 설정되지 않았습니다. .env 에 Supabase 접속 문자열을 넣어 주세요 (.env.example 참고).");
+  }
   return {
     port,
     webOrigins: (env.WEB_ORIGINS ?? "http://localhost:5173")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),
-    databasePath: env.DATABASE_PATH ?? "./data/app.db",
+    databaseUrl,
     production: env.NODE_ENV === "production",
   };
 }

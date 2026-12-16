@@ -1,0 +1,26 @@
+import { readFileSync } from "node:fs";
+import { newDb } from "pg-mem";
+import request from "supertest";
+import { createApp } from "../src/app.js";
+import { createPostgresStore, type Queryable } from "../src/db/postgres.js";
+
+export const FRONT_ORIGIN = "http://localhost:5173";
+
+const schemaSql = readFileSync(new URL("../src/db/schema.sql", import.meta.url), "utf8");
+
+/** 실제 Supabase 와 같은 모양의 메모리 Postgres(pg-mem)로 저장소를 만든다. 테스트마다 새것. */
+export function makeStore() {
+  const mem = newDb();
+  mem.public.none(schemaSql);
+  const { Pool } = mem.adapters.createPg();
+  return createPostgresStore(new Pool() as unknown as Queryable);
+}
+
+/** 테스트마다 비어 있는 DB 로 앱을 새로 만든다. */
+export function makeApp() {
+  const store = makeStore();
+  const app = createApp({ store, config: { webOrigins: [FRONT_ORIGIN], production: false } });
+  return { app, store, agent: request.agent(app) };
+}
+
+export const alice = { username: "alice_01", password: "password123", displayName: "앨리스" };
