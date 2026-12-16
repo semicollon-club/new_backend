@@ -17,9 +17,12 @@ export function makeStore() {
 }
 
 /** 테스트마다 비어 있는 DB 로 앱을 새로 만든다. */
-export function makeApp() {
+export function makeApp(overrides: { production?: boolean; cookieSameSite?: "lax" | "none" } = {}) {
   const store = makeStore();
-  const app = createApp({ store, config: { webOrigins: [FRONT_ORIGIN], production: false } });
+  const app = createApp({
+    store,
+    config: { webOrigins: [FRONT_ORIGIN], production: false, cookieSameSite: "lax", ...overrides },
+  });
   return { app, store, agent: request.agent(app) };
 }
 

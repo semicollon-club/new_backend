@@ -5,12 +5,16 @@ import { createAuthService } from "./auth/service.js";
 import type { Config } from "./config.js";
 import type { Store } from "./db/store.js";
 import { cors } from "./http/cors.js";
+import { originGuard } from "./http/originGuard.js";
 
 /**
  * Express 앱 조립. listen 은 하지 않는다 — 실제 서버(index.ts)와 테스트(supertest)가
  * 같은 앱을 쓰도록. 저장소(store)는 밖에서 주입한다.
  */
-export function createApp(deps: { store: Store; config: Pick<Config, "webOrigins" | "production"> }) {
+export function createApp(deps: {
+  store: Store;
+  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite">;
+}) {
   const { store, config } = deps;
   const auth = createAuthService(store);
 
@@ -20,6 +24,7 @@ export function createApp(deps: { store: Store; config: Pick<Config, "webOrigins
   app.set("trust proxy", 1);
 
   app.use(cors(config.webOrigins));
+  app.use(originGuard(config.webOrigins));
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
 
@@ -27,7 +32,7 @@ export function createApp(deps: { store: Store; config: Pick<Config, "webOrigins
     res.json({ ok: true });
   });
 
-  app.use("/auth", createAuthRouter(auth, { production: config.production }));
+  app.use("/auth", createAuthRouter(auth, { production: config.production, sameSite: config.cookieSameSite }));
 
   // 모든 응답은 { error } 형태 — 프론트가 이 문구를 그대로 화면에 보여준다.
   app.use((_req, res) => {

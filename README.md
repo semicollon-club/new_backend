@@ -36,6 +36,7 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 | `WEB_ORIGINS` | `http://localhost:5173` | 쿠키 포함 요청을 허용할 프론트 origin (콤마 구분) |
 | `DATABASE_URL` | (필수) | Supabase 접속 문자열. 사용자는 `web_api.<프로젝트ref>`, Session pooler(5432), `?uselibpqcompat=true&sslmode=require` |
 | `NODE_ENV` | — | `production` 이면 세션 쿠키에 `Secure` (HTTPS 전용) |
+| `COOKIE_SAMESITE` | `lax` | 프론트와 백엔드가 **다른 사이트**면 `none` (예: semicollon.com ↔ `*.up.railway.app`). `Secure`·`Partitioned` 자동 |
 
 ## API
 
@@ -60,6 +61,7 @@ src/
 ├─ app.ts          # Express 앱 조립 (CORS·JSON·쿠키·라우터·404·오류 처리)
 ├─ config.ts       # 환경변수 → Config
 ├─ http/cors.ts    # 허용목록 기반 CORS (credentials 허용)
+├─ http/originGuard.ts # 허용 안 된 출처의 POST 등 차단 (CSRF 방어)
 ├─ auth/
 │  ├─ router.ts    # /auth/* 엔드포인트 + zod 입력 검증
 │  ├─ service.ts   # 가입·로그인·세션 로직 (bcrypt, 세션 토큰)
@@ -74,7 +76,9 @@ tests/             # vitest + supertest
 ## 보안 설계 메모
 
 - 비밀번호는 bcrypt(10 rounds) 해시로만 저장.
-- 세션: 32바이트 랜덤 토큰을 `httpOnly` · `SameSite=Lax` 쿠키로 주고, DB 에는 **sha256 해시만** 저장. 유효기간 14일.
+- 세션: 32바이트 랜덤 토큰을 `httpOnly` 쿠키로 주고, DB 에는 **sha256 해시만** 저장. 유효기간 14일.
+  SameSite 는 `COOKIE_SAMESITE` 로 정한다 (`lax` 기본, 다른 사이트 프론트면 `none` + `Secure` + `Partitioned`).
+- CSRF: 데이터를 바꾸는 요청(POST 등)은 `Origin` 헤더가 `WEB_ORIGINS` 에 있을 때만 받는다 (`src/http/originGuard.ts`).
 - 로그인 실패 시 아이디 존재 여부와 관계없이 같은 문구 + 같은 bcrypt 비용 (아이디 추측 방지).
 - CORS 는 `WEB_ORIGINS` 허용목록에 있는 origin 만 응답 헤더로 돌려준다 (`*` 사용 안 함).
 - 예상 못 한 오류는 상세를 숨기고 서버 로그에만 남긴다.
@@ -92,3 +96,13 @@ tests/             # vitest + supertest
 - 로그인 시도 횟수 제한 (rate limit)
 - 지원서 제출, 공지·게시판, 운영진 권한(role)
 - 배포 설정 (Railway/Render 등)
+
+## 배포 (Railway)
+
+- 프로젝트 `poetic-warmth` · 서비스 `new_backend` · 지역 싱가포르. GitHub `main` 에 푸시하면 자동 배포.
+- 접속 주소: `https://newbackend-production-c10dce94.up.railway.app` (헬스체크 `/health`)
+- 변수: `DATABASE_URL`, `NODE_ENV=production`, `WEB_ORIGINS=https://semicollon.com`, `COOKIE_SAMESITE=none`
+- 프론트(Vercel)에는 `VITE_API_URL=https://newbackend-production-c10dce94.up.railway.app` 를 설정하고 다시 배포한다.
+- 참고: 프론트와 다른 사이트라 Safari(아이폰 포함) 등 서드파티 쿠키를 막는 브라우저에서는 로그인 유지가 안 될 수 있다.
+  확실히 하려면 `api.semicollon.com` 같은 같은 사이트 도메인을 연결하거나(그때는 `COOKIE_SAMESITE=lax`),
+  Vercel rewrite 로 `semicollon.com/api/*` 를 이 주소로 프록시한다.

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { AuthError, type AuthService } from "./service.js";
-import { readSessionToken, SESSION_COOKIE, sessionCookieOptions } from "./session.js";
+import { type CookiePolicy, readSessionToken, SESSION_COOKIE, sessionCookieOptions } from "./session.js";
 
 // 검증 규칙은 프론트 로그인 화면(LoginPage.tsx)의 안내 문구와 맞춘다.
 const registerSchema = z.object({
@@ -24,7 +24,7 @@ const loginSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
-export function createAuthRouter(auth: AuthService, opts: { production: boolean }): Router {
+export function createAuthRouter(auth: AuthService, cookiePolicy: CookiePolicy): Router {
   const router = Router();
 
   // 가입은 세션을 만들지 않는다 — 프론트가 성공 직후 /auth/login 을 따로 부른다.
@@ -54,7 +54,7 @@ export function createAuthRouter(auth: AuthService, opts: { production: boolean 
         return;
       }
       const { user, token, expiresAt } = await auth.login(parsed.data);
-      res.cookie(SESSION_COOKIE, token, sessionCookieOptions(opts.production, expiresAt));
+      res.cookie(SESSION_COOKIE, token, sessionCookieOptions(cookiePolicy, expiresAt));
       res.json({ user });
     } catch (e) {
       if (e instanceof AuthError && e.code === "INVALID_CREDENTIALS") {
@@ -69,7 +69,7 @@ export function createAuthRouter(auth: AuthService, opts: { production: boolean 
     try {
       const token = readSessionToken(req);
       if (token) await auth.logout(token);
-      res.clearCookie(SESSION_COOKIE, sessionCookieOptions(opts.production));
+      res.clearCookie(SESSION_COOKIE, sessionCookieOptions(cookiePolicy));
       res.json({ ok: true });
     } catch (e) {
       next(e);

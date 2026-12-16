@@ -9,6 +9,11 @@ export interface Config {
   databaseUrl: string;
   /** true 면 세션 쿠키에 Secure 를 붙인다 (HTTPS 전용) */
   production: boolean;
+  /**
+   * 세션 쿠키의 SameSite. 프론트와 백엔드가 같은 사이트(예: semicollon.com ↔ api.semicollon.com)면 "lax",
+   * 다른 사이트(예: semicollon.com ↔ *.up.railway.app)면 "none" 이어야 브라우저가 쿠키를 보낸다.
+   */
+  cookieSameSite: "lax" | "none";
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -20,6 +25,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!databaseUrl) {
     throw new Error("DATABASE_URL 이 설정되지 않았습니다. .env 에 Supabase 접속 문자열을 넣어 주세요 (.env.example 참고).");
   }
+  const sameSite = (env.COOKIE_SAMESITE ?? "lax").trim().toLowerCase();
+  if (sameSite !== "lax" && sameSite !== "none") {
+    throw new Error(`COOKIE_SAMESITE 는 lax 또는 none 이어야 합니다: ${env.COOKIE_SAMESITE}`);
+  }
   return {
     port,
     webOrigins: (env.WEB_ORIGINS ?? "http://localhost:5173")
@@ -28,5 +37,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter(Boolean),
     databaseUrl,
     production: env.NODE_ENV === "production",
+    cookieSameSite: sameSite,
   };
 }
