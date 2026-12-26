@@ -21,7 +21,7 @@ export function createApp(deps: {
 
   const app = express();
   app.disable("x-powered-by");
-  // 배포 환경(Railway·Render 등)의 프록시 뒤에서 req.ip·프로토콜을 올바르게 읽기 위함.
+  // 바로 앞의 프록시(Tailscale Funnel)가 알려 주는 접속 IP·프로토콜을 req.ip 등에 반영한다.
   app.set("trust proxy", 1);
 
   app.use(cors(config.webOrigins));

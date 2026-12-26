@@ -93,6 +93,23 @@ describe("POST /applications", () => {
     expect(res.headers["retry-after"]).toBeDefined();
     expect(rows()).toHaveLength(5);
   });
+
+  it("Vercel 을 거쳐 온 방문자는 서로 다른 IP 로 따로 센다", async () => {
+    const { app } = setup();
+    const submit = (ip: string) =>
+      request(app).post("/applications").set("X-Vercel-Forwarded-For", ip).send(valid);
+    for (let i = 0; i < 5; i++) expect((await submit("203.0.113.1")).status).toBe(201);
+    expect((await submit("203.0.113.1")).status).toBe(429);
+    expect((await submit("203.0.113.2")).status).toBe(201);
+  });
+
+  it("방문자 IP 헤더를 매번 바꿔도 접속 서버당 10분에 100번까지만 받는다", async () => {
+    const { app } = setup();
+    const submit = (i: number) =>
+      request(app).post("/applications").set("X-Vercel-Forwarded-For", `198.51.100.${i}`).send({});
+    for (let i = 0; i < 100; i++) expect((await submit(i)).status).toBe(400);
+    expect((await submit(100)).status).toBe(429);
+  });
 });
 
 describe("rateLimit", () => {

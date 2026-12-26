@@ -160,12 +160,11 @@ tests/             # vitest + supertest
 - 로그인 시도 횟수 제한 (`src/http/rateLimit.ts` 를 `/auth/login` 에도 걸면 된다)
 - 운영진 권한(role)과 지원서 조회·심사 API, 공지·게시판
 
-## 배포 (Railway)
+## 배포 (동아리 원격 서버)
 
-- 프로젝트 `poetic-warmth` · 서비스 `new_backend` · 지역 싱가포르. GitHub `main` 에 푸시하면 자동 배포.
-- 접속 주소: `https://newbackend-production-c10dce94.up.railway.app` (헬스체크 `/health`)
-- 변수: `DATABASE_URL`, `NODE_ENV=production`, `WEB_ORIGINS=https://semicollon.com`, `COOKIE_SAMESITE=none`
-- 프론트(Vercel)에는 `VITE_API_URL=https://newbackend-production-c10dce94.up.railway.app` 를 설정하고 다시 배포한다.
-- 참고: 프론트와 다른 사이트라 Safari(아이폰 포함) 등 서드파티 쿠키를 막는 브라우저에서는 로그인 유지가 안 될 수 있다.
-  확실히 하려면 `api.semicollon.com` 같은 같은 사이트 도메인을 연결하거나(그때는 `COOKIE_SAMESITE=lax`),
-  Vercel rewrite 로 `semicollon.com/api/*` 를 이 주소로 프록시한다.
+- 서버: Windows PC `semicollon-worker-1`, 폴더 `C:\semicolon_backend\new_backend`. 작업 스케줄러 `semicolon-backend` 가 부팅 시 실행하고, 죽으면 5초 뒤 다시 켠다.
+- 요청 경로: `https://semicollon.com/api/*` → Vercel rewrite(프론트 저장소 `vercel.json`) → Tailscale Funnel `https://semicollon-worker-1.tail17099d.ts.net` → `localhost:8788`
+- 프론트와 같은 도메인으로 보이므로 Safari 에서도 로그인이 유지된다. 이때 `COOKIE_SAMESITE=lax` 를 쓴다.
+- 변수(원격의 `.env`): `DATABASE_URL`, `NODE_ENV=production`, `WEB_ORIGINS=https://semicollon.com`, `COOKIE_SAMESITE=lax`, `APPLICATION_COHORT`
+- 업데이트: `production` 브랜치에 병합하면 GitHub Actions 가 테스트한 뒤 자동으로 배포한다. `main` 은 배포되지 않는다. 설치와 문제 해결은 [docs/DEPLOY.md](docs/DEPLOY.md)
+- 로그: `C:\semicolon_backend\logs\server.log`

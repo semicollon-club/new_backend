@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import type { Store } from "../db/store.js";
-import { rateLimit } from "../http/rateLimit.js";
+import { rateLimit, visitorIp } from "../http/rateLimit.js";
 
 // 연락처: 휴대폰 번호(하이픈 있어도 없어도) 또는 이메일.
 const PHONE = /^01[016789]-?\d{3,4}-?\d{4}$/;
@@ -45,14 +45,14 @@ export const applicationSchema = z.object({
 export function createApplicationsRouter(store: Store, opts: { cohort: string }): Router {
   const router = Router();
 
-  // 도배 방지: 같은 IP 에서 10분에 5번까지.
-  const limiter = rateLimit({
-    windowMs: 10 * 60 * 1000,
-    max: 5,
-    message: "지원서를 너무 자주 보냈어요. 잠시 후 다시 시도해 주세요.",
-  });
+  const windowMs = 10 * 60 * 1000;
+  const message = "지원서를 너무 자주 보냈어요. 잠시 후 다시 시도해 주세요.";
+  // 도배 방지: 같은 방문자는 10분에 5번까지.
+  const perVisitor = rateLimit({ windowMs, max: 5, message, key: visitorIp });
+  // 방문자 IP 헤더를 바꿔 가며 우회해도, 접속해 온 서버(req.ip) 하나당 10분에 100번을 넘지 못한다.
+  const perPeer = rateLimit({ windowMs, max: 100, message });
 
-  router.post("/", limiter, async (req, res, next) => {
+  router.post("/", perPeer, perVisitor, async (req, res, next) => {
     try {
       const parsed = applicationSchema.safeParse(req.body ?? {});
       if (!parsed.success) {

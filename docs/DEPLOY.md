@@ -15,7 +15,8 @@
 
 1. GitHub 저장소 **Settings → Actions → General** 에서 *Require approval for all external contributors* 를 켠다. 저장소를 비공개로 바꾸면 더 안전하다.
 2. **Settings → Actions → Runners → New self-hosted runner → Windows** 를 연다.
-3. 원격 PC 의 **관리자 PowerShell** 에서 그 화면의 Download 명령을 실행한다. 폴더는 `C:\actions-runner`.
+3. 원격 PC 의 **관리자 PowerShell** 에서 `C:\semicolon_backend\actions-runner` 폴더를 만들어 이동한 뒤, 그 화면의 Download 명령을 실행한다 (`mkdir`·`cd` 줄은 빼고).
+   `C:\actions-runner` 는 다른 프로젝트의 runner 가 쓰고 있으니 **절대 건드리지 않는다**.
 4. Configure 는 화면의 명령 대신 아래를 쓴다. `<토큰>` 은 그 화면에 나온 값이다.
 
 ```powershell
