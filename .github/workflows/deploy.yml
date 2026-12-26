@@ -1,0 +1,43 @@
+# production 에 푸시(병합)하면: GitHub 서버에서 테스트 → 통과하면 원격 PC 의 self-hosted runner 가 배포.
+# main 은 개발용이라 푸시해도 배포되지 않는다. 설치·운영 방법: docs/DEPLOY.md
+#
+# 주의: self-hosted runner 를 쓰는 작업에 pull_request 트리거를 달지 않는다.
+# 공개 저장소에서는 외부인의 PR 코드가 DB 접속 정보가 있는 원격 PC 에서 실행될 수 있다.
+name: deploy
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch: # Actions 화면에서 직접 다시 배포할 때 (production 브랜치를 골라 실행)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/production'
+    runs-on: windows-latest # 원격 PC 와 같은 OS
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/production'
+    runs-on: [self-hosted, semicolon-backend]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7 # 배포 스크립트를 쓰기 위한 것. 서버 폴더는 스크립트가 따로 업데이트한다
+      - name: 원격 PC 에 배포
+        shell: cmd # PC 의 PowerShell 실행 정책과 상관없이 돌도록
+        run: powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\deploy\deploy.ps1 -Commit %GITHUB_SHA%
