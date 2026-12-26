@@ -1,0 +1,28 @@
+# main 푸시와 PR 에서 타입 검사·테스트·빌드를 한다. 배포는 하지 않는다.
+# deploy.yml 도 배포 직전에 이 파일을 불러 쓴다.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, production]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # 외부인의 PR 코드도 돌 수 있으므로 여기서는 self-hosted runner 를 절대 쓰지 않는다
+    runs-on: windows-latest # 원격 PC 와 같은 OS
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

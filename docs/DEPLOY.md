@@ -2,10 +2,16 @@
 
 | 브랜치 | 용도 | 푸시하면 |
 | --- | --- | --- |
-| `main` | 개발. 여러 수정을 모은다 | 배포되지 않음 |
-| `production` | 실서비스. 완성된 것만 올린다 | 원격 PC 에 자동 배포 |
+| `main` | 개발. 여러 수정을 모은다 | 테스트만 실행, 배포되지 않음 |
+| `production` | 실서비스. 확인이 끝난 것만 PR 로 올린다 | 원격 PC 에 자동 배포 |
 
-배포하려면 GitHub 에서 `main` → `production` PR 을 만들어 **merge commit 으로** 병합한다. 그러면 `.github/workflows/deploy.yml` 이:
+**`production` 에는 직접 푸시하지 않는다.** 배포 순서:
+
+1. `main` 에 올린다. Actions 의 `test` 가 통과하는지 확인한다.
+2. `main` → `production` PR 을 만든다. PR 에서도 `test` 가 돈다.
+3. 통과하면 **merge commit 으로** 병합한다.
+
+병합되면 `.github/workflows/deploy.yml` 이:
 
 1. GitHub 서버에서 타입 검사·테스트·빌드를 한다. 실패하면 멈추고 서버는 그대로다.
 2. 원격 PC 의 self-hosted runner 가 새 코드를 받아 빌드하고 재시작한다 (`scripts/deploy/deploy.ps1`).
