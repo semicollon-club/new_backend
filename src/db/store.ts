@@ -1,5 +1,5 @@
 // 저장소 인터페이스. 서비스 코드는 이 인터페이스만 알고, 실제 DB 는 모른다.
-// 구현은 postgres.ts (Supabase). 테스트도 같은 구현을 pg-mem 위에서 돌린다.
+// 구현은 postgres.ts. 테스트도 같은 구현을 pg-mem 위에서 돌린다.
 
 export interface UserRecord {
   id: string;

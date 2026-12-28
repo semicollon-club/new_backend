@@ -1,8 +1,6 @@
--- 참고용: Supabase(semicollon-dev-niro)에 이미 만들어져 있는 테이블 중 이 서버가 쓰는 것 (users, sessions, applications).
--- 이 서버는 이 파일을 DB 에 적용하지 않는다. 테스트(pg-mem)가 같은 모양의 가짜 DB 를 만들 때 쓴다.
--- 실제 DB 의 스키마가 바뀌면 이 파일도 맞춰 고칠 것.
+-- 회원, 로그인 세션, 부원 모집 지원서
 
-create schema web;
+create schema if not exists web;
 
 create table web.users (
   id            uuid primary key,          -- 앱에서 만드는 UUIDv4

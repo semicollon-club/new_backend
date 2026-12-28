@@ -1,0 +1,45 @@
+[Unit]
+Description=세미콜론 홈페이지 백엔드 (%i)
+Wants=network-online.target postgresql.service
+After=network-online.target postgresql.service
+ConditionPathExists=/srv/semicolon-backend/%i/current/dist/index.js
+
+[Service]
+User=semicolon_%i
+WorkingDirectory=/srv/semicolon-backend/%i/current
+EnvironmentFile=/etc/semicolon-backend/%i.env
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=5
+MemoryMax=1G
+TasksMax=128
+
+# 인터넷에 공개되는 프로그램이다. 뚫리더라도 서버의 다른 자료와 내부 네트워크에 닿지 못하게 막는다.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/mnt -/media
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# 이 서버 자신과 인터넷만 허용한다. 사설망과 Tailscale 의 다른 기기는 양방향 모두 막힌다.
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

@@ -40,7 +40,7 @@ export const applicationSchema = z.object({
 
 /**
  * 부원 모집 지원서 제출. 로그인과 무관 — 비회원도 제출할 수 있다.
- * 심사·조회 API 는 아직 없다 (운영진 권한이 먼저 필요). 지원서는 Supabase 에서 확인한다.
+ * 심사·조회 API 는 아직 없다 (운영진 권한이 먼저 필요). 지원서는 서버 관리자가 DB 에서 확인한다.
  */
 export function createApplicationsRouter(store: Store, opts: { cohort: string; open: boolean }): Router {
   const router = Router();

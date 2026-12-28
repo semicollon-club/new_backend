@@ -1,0 +1,2 @@
+# 리눅스 서버에서 실행하는 파일은 Windows 에서 받아도 줄바꿈을 LF 로 둔다
+scripts/deploy/* text eol=lf

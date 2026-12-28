@@ -1,43 +1,72 @@
 # 브랜치와 자동 배포
 
-| 브랜치 | 용도 | 푸시하면 |
-| --- | --- | --- |
-| `main` | 개발. 여러 수정을 모은다 | 테스트만 실행, 배포되지 않음 |
-| `production` | 실서비스. 확인이 끝난 것만 PR 로 올린다 | 원격 PC 에 자동 배포 |
+| 브랜치 | 환경 | 주소 | DB |
+| --- | --- | --- | --- |
+| `main` | 개발 (`dev`) | https://dev.semicollon.com | 개발 DB. 지어낸 데이터만 넣는다 |
+| `production` | 운영 (`production`) | https://semicollon.com | 운영 DB |
 
-**`production` 에는 직접 푸시하지 않는다.** 배포 순서:
+작업 브랜치 → PR → `main` → 개발 사이트에서 확인 → PR → `production` 순서로 올린다.
+`production` 은 보호되어 있어 관리자만 병합할 수 있다. **merge commit 으로** 병합한다.
 
-1. `main` 에 올린다. Actions 의 `test` 가 통과하는지 확인한다.
-2. `main` → `production` PR 을 만든다. PR 에서도 `test` 가 돈다.
-3. 통과하면 **merge commit 으로** 병합한다.
+병합하면 두 브랜치 모두 이렇게 배포된다.
 
-병합되면 `.github/workflows/deploy.yml` 이:
+1. GitHub 이 타입 검사·테스트·빌드를 한다. 실패하면 서버는 그대로다.
+2. 서버가 1분마다 브랜치를 확인하다가, 테스트를 통과한 새 커밋을 받아 빌드한다 (`scripts/deploy/deploy.sh`). 그동안 기존 버전은 계속 돈다.
+3. DB 구조 변경이 들어 있으면 적용한다 ([DATABASE.md](DATABASE.md)). 운영은 먼저 백업한다.
+4. 새 버전으로 재시작하고, `/health` 가 응답하지 않으면 이전 버전으로 되돌린다.
+5. Actions 의 `deploy` 는 새 커밋이 뜰 때까지 기다렸다가 성공·실패를 표시한다.
 
-1. GitHub 서버에서 타입 검사·테스트·빌드를 한다. 실패하면 멈추고 서버는 그대로다.
-2. 원격 PC 의 self-hosted runner 가 새 코드를 받아 빌드하고 재시작한다 (`scripts/deploy/deploy.ps1`).
-3. `/health` 가 응답하지 않으면 이전 버전으로 되돌리고 실패로 표시한다.
+GitHub 이 서버에 명령을 보내는 self-hosted runner 는 쓰지 않는다. 공개 저장소에서는 외부인의 PR 이 runner 에서 코드를 실행할 수 있기 때문이다. 서버가 스스로 받아 가므로 서버에 GitHub 토큰도 두지 않는다.
 
-## 처음 한 번만: 원격 PC 에 runner 설치
+## 처음 한 번만: 서버에 설치
 
-1. GitHub 저장소 **Settings → Actions → General** 에서 *Require approval for all external contributors* 를 켠다. 저장소를 비공개로 바꾸면 더 안전하다.
-2. **Settings → Actions → Runners → New self-hosted runner → Windows** 를 연다.
-3. 원격 PC 의 **관리자 PowerShell** 에서 `C:\semicolon_backend\actions-runner` 폴더를 만들어 이동한 뒤, 그 화면의 Download 명령을 실행한다 (`mkdir`·`cd` 줄은 빼고).
-   `C:\actions-runner` 는 다른 프로젝트의 runner 가 쓰고 있으니 **절대 건드리지 않는다**.
-4. Configure 는 화면의 명령 대신 아래를 쓴다. `<토큰>` 은 그 화면에 나온 값이다.
+Ubuntu 24.04 에 Node 22 이상, git, Tailscale 이 설치되어 있어야 한다.
 
-```powershell
-.\config.cmd --unattended --url https://github.com/semicollon-club/new_backend --token <토큰> --name semicollon-worker-1 --labels semicolon-backend --runasservice --windowslogonaccount "NT AUTHORITY\SYSTEM"
+```bash
+sudo apt install postgresql
+git clone https://github.com/semicollon-club/new_backend.git
+cd new_backend
+sudo scripts/deploy/install.sh
+sudo tailscale funnel --bg --https=443 8788     # 운영
+sudo tailscale funnel --bg --https=8443 8789    # 개발
 ```
 
-runner 는 서비스로 등록되어 PC 를 켜면 자동으로 실행된다. 백엔드 작업(`semicolon-backend`)을 껐다 켜야 하므로 SYSTEM 계정을 쓴다.
+나온 주소를 프론트 저장소의 `vercel.json` 에 적는다. Tailscale 관리 화면에서 이 기기의 key expiry 를 꺼 두지 않으면 180일 뒤 연결이 끊긴다.
 
-서버 폴더 `C:\semicolon_backend\new_backend` 는 이 저장소를 clone 한 것이어야 하고, 직접 고친 파일이 없어야 한다 (`git status` 로 확인). 있으면 덮어쓰지 않고 배포를 멈춘다.
+| 항목 | 위치 (`<환경>` 은 `production` 또는 `dev`) |
+| --- | --- |
+| 코드 | `/srv/semicolon-backend/<환경>/current` |
+| 환경변수 | `/etc/semicolon-backend/<환경>.env` |
+| 백엔드 | `semicolon-backend@<환경>.service`, 계정 `semicolon_<환경>` |
+| 배포 확인 | `semicolon-deploy@<환경>.timer`, 계정 `semicolon_<환경>_deploy` |
+| DB | `semicolon_<환경>`. 네트워크로는 접속할 수 없고, 위의 두 계정만 비밀번호 없이 들어간다 |
+
+백엔드 계정은 자기 DB 의 데이터를 읽고 쓰기만 하고, 배포 계정은 자기 DB 의 구조를 바꾼다. 두 환경은 서로의 DB 에 접속할 수 없다. 모든 계정은 로그인할 수 없고, 서버의 개인 폴더와 내부 네트워크, Tailscale 의 다른 기기에 접근할 수 없다.
+
+## 백업
+
+매일 04:30 과 운영 DB 구조를 바꾸기 직전에 `/var/backups/semicolon` 에 백업한다. 백업할 때마다 임시 DB 에 복원해 열리는지 확인하고, 30일 동안 보관한다.
+
+`/etc/semicolon-backend/backup.env` 에 `BACKUP_COPY_DIR=<폴더>` 를 적으면 다른 기기의 폴더에도 복사한다. 사본은 최근 60개를 남긴다.
+
+복원하기. 지금 운영 DB 를 지우고 백업한 시점으로 되돌린다.
+
+```bash
+sudo systemctl stop semicolon-deploy@production.timer semicolon-backend@production
+sudo -u postgres dropdb semicolon_production
+sudo -u postgres createdb --owner=semicolon_production_deploy semicolon_production
+sudo -u postgres pg_restore --exit-on-error --dbname=semicolon_production /var/backups/semicolon/<파일>
+sudo scripts/deploy/install.sh    # 접속 권한을 다시 건다
+sudo systemctl start semicolon-backend@production
+```
 
 ## 문제 해결
 
-- 기록: GitHub 저장소의 **Actions** 탭. 배포가 *Queued* 에서 멈춰 있으면 원격 PC 나 runner 서비스가 꺼진 것이다.
-- 다시 배포(재시작): **Actions → deploy → Run workflow** 에서 `production` 을 고른다.
-- 되돌리기: `production` 에 `git revert` 커밋을 올린다. 예전 커밋으로 강제 푸시하지 않는다.
-- `.env` 는 자동으로 바뀌지 않는다. 원격 PC 에서 고치고 다시 배포한다.
+운영 기준이다. 개발은 `production` 을 `dev` 로 바꾼다.
 
-`production` 에 푸시할 수 있는 사람은 원격 PC 에서 SYSTEM 권한으로 코드를 실행할 수 있는 셈이다. 쓰기 권한은 믿을 수 있는 사람에게만 준다.
+- 배포 기록: `journalctl -u semicolon-deploy@production --since today`
+- 백엔드 기록: `journalctl -u semicolon-backend@production -n 50`
+- 재시작: `sudo systemctl restart semicolon-backend@production`. 환경변수를 고친 뒤에도 재시작한다.
+- 테스트에 실패했거나 응답하지 않은 커밋은 다시 시도하지 않는다. 같은 커밋을 다시 배포하려면 `sudo rm /srv/semicolon-backend/production/failed`.
+- 되돌리기: `production` 에 `git revert` 커밋을 올린다. 예전 커밋으로 강제 푸시하지 않는다. DB 구조는 되돌아가지 않으므로 필요하면 새 변경 파일로 고친다.
+- `scripts/deploy` 의 파일은 자동으로 바뀌지 않는다. 고쳤으면 서버에서 `sudo scripts/deploy/install.sh` 를 다시 실행한다.

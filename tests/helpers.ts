@@ -6,9 +6,9 @@ import { createPostgresStore, type Queryable } from "../src/db/postgres.js";
 
 export const FRONT_ORIGIN = "http://localhost:5173";
 
-const schemaSql = readFileSync(new URL("../src/db/schema.sql", import.meta.url), "utf8");
+const schemaSql = readFileSync(new URL("../db/schema.sql", import.meta.url), "utf8");
 
-/** 실제 Supabase 와 같은 모양의 메모리 Postgres(pg-mem)로 저장소를 만든다. 테스트마다 새것. */
+/** 실제 DB 와 같은 모양의 메모리 Postgres(pg-mem)로 저장소를 만든다. 테스트마다 새것. */
 export function makeStore() {
   return makeStoreWithDb().store;
 }
@@ -22,7 +22,7 @@ export function makeStoreWithDb() {
 }
 
 /** 테스트마다 비어 있는 DB 로 앱을 새로 만든다. */
-export function makeApp(overrides: { production?: boolean; cookieSameSite?: "lax" | "none" } = {}) {
+export function makeApp(overrides: { production?: boolean; cookieSameSite?: "lax" | "none"; deployEnv?: string; commit?: string } = {}) {
   const store = makeStore();
   const app = createApp({
     store,
