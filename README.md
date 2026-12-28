@@ -38,6 +38,7 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 | `NODE_ENV` | — | `production` 이면 세션 쿠키에 `Secure` (HTTPS 전용) |
 | `COOKIE_SAMESITE` | `lax` | 프론트와 백엔드가 **다른 사이트**면 `none` (예: semicollon.com ↔ `*.up.railway.app`). `Secure`·`Partitioned` 자동 |
 | `APPLICATION_COHORT` | `1기` | 지금 모집 중인 기수. 지원서의 `cohort` 로 저장된다. 다음 모집 때 바꾼다 |
+| `APPLICATIONS_OPEN` | `true` | 마감 시 `false`로 변경하고 API를 재시작한다. 기존 설치는 계속 접수한다. |
 
 ## API
 
@@ -51,7 +52,8 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 | `POST /auth/login` | `{username, password}` | `200 {user}` + `sid` 쿠키 | `400`, `401` |
 | `POST /auth/logout` | — | `200 {ok:true}` + 쿠키 삭제 | — |
 | `GET /auth/me` | — (쿠키) | `200 {user}` 또는 `200 {user:null}` | — |
-| `POST /applications` | `{name, studentId, major, contact, motivation, agreePrivacy}` | `201 {ok:true}` | `400` 입력 오류, `429` 너무 잦은 제출 |
+| `GET /applications/status` | — | `200 {open, cohort}` | — |
+| `POST /applications` | `{name, studentId, major, contact, motivation, agreePrivacy}` | `201 {ok:true}` | `400` 입력 오류, `409` 접수 마감, `429` 너무 잦은 제출 |
 
 입력 규칙: 아이디 `^[a-z0-9_]{3,20}# my_back — 세미콜론 홈페이지 백엔드
 
