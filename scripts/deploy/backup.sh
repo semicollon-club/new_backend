@@ -34,5 +34,8 @@ if [[ $before == "$after" && $restored != "$before" ]]; then
 fi
 
 mv -- "$file.part" "$file"
+if [[ -f /var/lib/semicolon-backup-status/verified ]]; then
+  touch /var/lib/semicolon-backup-status/verified
+fi
 find "$DIR" -name "$DB-*.dump" -mtime +"$KEEP_DAYS" -delete
 echo "백업 완료, 복원 확인함: $(basename "$file") ($restored)"

@@ -7,6 +7,7 @@ import type { Config } from "./config.js";
 import type { Store } from "./db/store.js";
 import { cors } from "./http/cors.js";
 import { originGuard } from "./http/originGuard.js";
+import { createOperations } from "./ops/router.js";
 
 /**
  * Express 앱 조립. listen 은 하지 않는다 — 실제 서버(index.ts)와 테스트(supertest)가
@@ -14,7 +15,7 @@ import { originGuard } from "./http/originGuard.js";
  */
 export function createApp(deps: {
   store: Store;
-  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort" | "applicationsOpen" | "deployEnv" | "commit">;
+  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort" | "applicationsOpen" | "deployEnv" | "commit" | "opsAdminIds" | "asahiOpsToken">;
 }) {
   const { store, config } = deps;
   const auth = createAuthService(store);
@@ -24,10 +25,14 @@ export function createApp(deps: {
   // 바로 앞의 프록시(Tailscale Funnel)가 알려 주는 접속 IP·프로토콜을 req.ip 등에 반영한다.
   app.set("trust proxy", 1);
 
+  const ops = createOperations(auth, config, store);
+  app.use(ops.record);
   app.use(cors(config.webOrigins));
   app.use(originGuard(config.webOrigins));
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  app.use("/ops", ops.router);
+  app.get("/metrics", ...ops.metrics);
 
   const version = { env: config.deployEnv, commit: config.commit };
   app.get("/version", (_req, res) => {

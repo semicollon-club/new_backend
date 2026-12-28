@@ -22,6 +22,14 @@ const UNIQUE_VIOLATION = "23505";
 
 export function createPostgresStore(db: Queryable): Store {
   return {
+    async databaseStats() {
+      const result = await db.query(`select count(*)::int as connections,
+        current_setting('max_connections')::int as capacity
+        from pg_stat_activity where backend_type = 'client backend'`);
+      const row = result.rows[0] as { connections: number; capacity: number };
+      return { connections: row.connections, limit: row.capacity };
+    },
+
     async checkReady() {
       // 권한과 필수 열을 확인한다. 실제 회원·지원서 데이터는 읽지 않는다.
       await db.query("select id, username, display_name, password_hash from web.users limit 0");

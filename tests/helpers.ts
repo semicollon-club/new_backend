@@ -22,7 +22,10 @@ export function makeStoreWithDb() {
 }
 
 /** 테스트마다 비어 있는 DB 로 앱을 새로 만든다. */
-export function makeApp(overrides: { production?: boolean; cookieSameSite?: "lax" | "none"; deployEnv?: string; commit?: string } = {}) {
+export function makeApp(overrides: {
+  production?: boolean; cookieSameSite?: "lax" | "none"; deployEnv?: string; commit?: string;
+  opsAdminIds?: string[]; asahiOpsToken?: string;
+} = {}) {
   const store = makeStore();
   const app = createApp({
     store,

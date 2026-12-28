@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Semicolon every minute
+
+[Timer]
+OnBootSec=75s
+OnUnitActiveSec=60s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

@@ -76,7 +76,15 @@ EOF
 done
 
 install -d -m 700 -o postgres -g postgres /var/backups/semicolon
-install -m 644 check-release.mjs /usr/local/lib/semicolon-backend/
+if ! id semicolon_monitor &>/dev/null; then
+  useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin semicolon_monitor
+fi
+install -d -m 755 -o root -g root /var/lib/semicolon-backup-status
+if [[ ! -e /var/lib/semicolon-backup-status/verified ]]; then
+  install -m 644 -o postgres -g postgres /dev/null /var/lib/semicolon-backup-status/verified
+  touch -d @0 /var/lib/semicolon-backup-status/verified
+fi
+install -m 644 check-release.mjs monitor.mjs notify.mjs /usr/local/lib/semicolon-backend/
 install -m 755 deploy.sh backup.sh copy-backup.sh /usr/local/lib/semicolon-backend/
 install -m 755 approve-migration.sh /usr/local/sbin/semicolon-approve-migration
 install -m 644 ./*.service ./*.timer /etc/systemd/system/
@@ -93,5 +101,5 @@ rm -f -- "$sudoers"
 
 systemctl daemon-reload
 systemctl enable --quiet semicolon-backend@production.service semicolon-backend@dev.service
-systemctl enable --quiet --now semicolon-deploy@production.timer semicolon-deploy@dev.timer semicolon-backup.timer
+systemctl enable --quiet --now semicolon-deploy@production.timer semicolon-deploy@dev.timer semicolon-backup.timer semicolon-monitor.timer
 echo "설치했습니다. 1분 안에 production 과 main 의 최신 버전을 배포합니다."

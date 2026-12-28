@@ -1,0 +1,38 @@
+name: Operations notifications
+on:
+  workflow_run:
+    workflows: [test, deploy]
+    types: [completed]
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.name == 'deploy' &&
+       contains(fromJSON('["main","production"]'), github.event.workflow_run.head_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # No checkout, artifacts, user text or PR code in this privileged event.
+      - name: Send an optional Discord summary
+        env:
+          WEBHOOK: ${{ secrets.OPS_DISCORD_WEBHOOK }}
+        run: |
+          node <<'NODE'
+          if (!process.env.WEBHOOK) process.exit(0)
+          const { workflow_run: run } = JSON.parse(require('node:fs').readFileSync(process.env.GITHUB_EVENT_PATH))
+          const branch = ['main', 'production'].includes(run.head_branch) ? run.head_branch : 'PR / preview'
+          const content = ['Semicolon · BE', run.name, branch, run.head_sha.slice(0, 8), run.conclusion].join(' · ')
+            + '\nhttps://github.com/' + process.env.GITHUB_REPOSITORY + '/actions/runs/' + run.id
+          if (!/^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w.-]+$/.test(process.env.WEBHOOK)) throw Error('Invalid webhook')
+          fetch(process.env.WEBHOOK + '?wait=true', {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({content, allowed_mentions: {parse: []}})
+          }).then(r => { if (!r.ok) throw Error() }).catch(() => {
+            console.error('Discord notification failed')
+            process.exitCode = 1
+          })
+          NODE

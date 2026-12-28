@@ -49,6 +49,9 @@ it.skipIf(!testDatabase)("PostgreSQL 환경 격리, 업그레이드, 실제 앱 
     url.pathname = "/" + name;
     const store = await openPostgresStore(url.href);
     try {
+      const stats = await store.databaseStats();
+      expect(stats.connections).toBeGreaterThan(0);
+      expect(stats.limit).toBeGreaterThanOrEqual(stats.connections);
       const app = createApp({ store, config: {
         webOrigins: [FRONT_ORIGIN], production: false, cookieSameSite: "lax",
         deployEnv: "dev", applicationCohort: "CI", applicationsOpen: true,

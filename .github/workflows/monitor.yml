@@ -1,0 +1,35 @@
+name: External availability
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: public-availability
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/runs?branch=main&status=completed&per_page=1" --jq '.workflow_runs[0].conclusion' || echo unknown)
+          echo "result=$previous" >> "$GITHUB_OUTPUT"
+      - name: Check both public sites, routing and DB readiness
+        env:
+          PREVIOUS: ${{ steps.last.outputs.result }}
+          OPS_DISCORD_WEBHOOK: ${{ secrets.OPS_DISCORD_WEBHOOK }}
+        run: node scripts/deploy/external.mjs
