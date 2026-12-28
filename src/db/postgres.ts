@@ -7,10 +7,9 @@ import {
   type UserRecord,
 } from "./store.js";
 
-// Supabase Postgres 구현.
-// - 테이블(web.users, web.sessions, web.applications)은 이미 Supabase 에 만들어져 있다. 이 서버는 스키마를 만들거나
-//   바꾸지 않고 읽기·쓰기만 한다. 참고용 스키마: src/db/schema.sql
-// - 접속은 web_api role 로 한다. 이 role 은 web 스키마 테이블 DML 만 가능하다 (DDL·다른 스키마 불가).
+// PostgreSQL 구현.
+// - 이 서버는 스키마를 만들거나 바꾸지 않고 읽기·쓰기만 한다. 구조 변경은 db/migrations 로 한다 (docs/DATABASE.md).
+// - 접속 계정도 web 스키마 테이블의 DML 만 가능하다 (DDL·다른 스키마 불가).
 // - 테이블 이름에는 항상 web. 접두사를 붙인다 (search_path 에 의존하지 않는다).
 
 /** pg.Pool 과 pg-mem(테스트)이 함께 만족하는 최소 모양 */

@@ -14,7 +14,7 @@ import { originGuard } from "./http/originGuard.js";
  */
 export function createApp(deps: {
   store: Store;
-  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort" | "applicationsOpen" | "commit">;
+  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort" | "applicationsOpen" | "deployEnv" | "commit">;
 }) {
   const { store, config } = deps;
   const auth = createAuthService(store);
@@ -31,7 +31,7 @@ export function createApp(deps: {
 
   app.get("/health", (_req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, commit: config.commit });
+    res.json({ ok: true, env: config.deployEnv, commit: config.commit });
   });
 
   app.use(["/auth", "/applications"], (_req, res, next) => {

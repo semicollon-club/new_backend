@@ -5,7 +5,7 @@ export interface Config {
   port: number;
   /** 쿠키 포함 요청을 허용할 프론트 origin 목록 */
   webOrigins: string[];
-  /** Supabase Postgres 접속 문자열 (web_api role) */
+  /** PostgreSQL 접속 문자열 */
   databaseUrl: string;
   /** true 면 세션 쿠키에 Secure 를 붙인다 (HTTPS 전용) */
   production: boolean;
@@ -17,6 +17,8 @@ export interface Config {
   /** 지금 모집 중인 기수. 지원서에 함께 저장된다 */
   applicationCohort: string;
   applicationsOpen: boolean;
+  /** 배포 환경 이름 (production, dev). 서버 설정이 DEPLOY_ENV 로 넣고, /health 에 보여 준다 */
+  deployEnv?: string;
   /** 배포된 커밋. 배포 스크립트가 COMMIT_SHA 로 넣고, /health 에 보여 준다 */
   commit?: string;
 }
@@ -28,7 +30,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const databaseUrl = env.DATABASE_URL?.trim();
   if (!databaseUrl) {
-    throw new Error("DATABASE_URL 이 설정되지 않았습니다. .env 에 Supabase 접속 문자열을 넣어 주세요 (.env.example 참고).");
+    throw new Error("DATABASE_URL 이 설정되지 않았습니다. .env 에 PostgreSQL 접속 문자열을 넣어 주세요 (.env.example 참고).");
   }
   const sameSite = (env.COOKIE_SAMESITE ?? "lax").trim().toLowerCase();
   if (sameSite !== "lax" && sameSite !== "none") {
@@ -49,6 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSameSite: sameSite,
     applicationCohort: env.APPLICATION_COHORT?.trim() || "1기",
     applicationsOpen: open === "true",
+    deployEnv: env.DEPLOY_ENV?.trim() || undefined,
     commit: env.COMMIT_SHA?.trim() || undefined,
   };
 }

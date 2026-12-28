@@ -11,11 +11,11 @@ describe("공통", () => {
     expect(res.body).toEqual({ ok: true });
   });
 
-  it("배포된 서버의 GET /health 는 실행 중인 커밋도 보여 준다", async () => {
-    const { commit } = loadConfig({ DATABASE_URL: "postgresql://x", COMMIT_SHA: "abc123" });
-    const { app } = makeApp({ commit });
+  it("배포된 서버의 GET /health 는 환경 이름과 커밋도 보여 준다", async () => {
+    const { deployEnv, commit } = loadConfig({ DATABASE_URL: "postgresql://x", DEPLOY_ENV: "dev", COMMIT_SHA: "abc123" });
+    const { app } = makeApp({ deployEnv, commit });
     const res = await request(app).get("/health");
-    expect(res.body).toEqual({ ok: true, commit: "abc123" });
+    expect(res.body).toEqual({ ok: true, env: "dev", commit: "abc123" });
     expect(res.headers["cache-control"]).toBe("no-store");
   });
 

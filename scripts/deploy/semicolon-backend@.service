@@ -1,14 +1,13 @@
 [Unit]
-Description=세미콜론 홈페이지 백엔드 (new_backend)
-Wants=network-online.target
-After=network-online.target
-ConditionPathExists=/etc/semicolon-backend.env
-ConditionPathExists=/srv/semicolon-backend/current/dist/index.js
+Description=세미콜론 홈페이지 백엔드 (%i)
+Wants=network-online.target postgresql.service
+After=network-online.target postgresql.service
+ConditionPathExists=/srv/semicolon-backend/%i/current/dist/index.js
 
 [Service]
-User=semicolon-web
-WorkingDirectory=/srv/semicolon-backend/current
-EnvironmentFile=/etc/semicolon-backend.env
+User=semicolon_%i
+WorkingDirectory=/srv/semicolon-backend/%i/current
+EnvironmentFile=/etc/semicolon-backend/%i.env
 ExecStart=/usr/bin/node dist/index.js
 Restart=always
 RestartSec=5

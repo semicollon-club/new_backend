@@ -1,10 +1,7 @@
-# main 푸시와 PR 에서 타입 검사·테스트·빌드를 한다. 배포는 하지 않는다.
-# deploy.yml 도 배포 직전에 이 파일을 불러 쓴다.
+# PR 에서 타입 검사·테스트·빌드를 한다. main 과 production 에 올라온 커밋은 deploy.yml 이 이 파일을 불러 검사한다.
 name: test
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main, production]
   workflow_call:
@@ -14,9 +11,16 @@ permissions:
 
 jobs:
   test:
-    # 외부인의 PR 코드도 돌 수 있으므로 여기서는 self-hosted runner 를 절대 쓰지 않는다
+    # 외부인의 PR 코드도 돌 수 있으므로 self-hosted runner 를 절대 쓰지 않는다
     runs-on: ubuntu-latest # 서버와 같은 리눅스
     timeout-minutes: 15
+    services:
+      db: # DB 구조 변경을 실제로 적용해 보는 임시 DB. 서버와 같은 버전
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,4 +29,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
       - run: npm run build
