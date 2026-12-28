@@ -1,18 +1,58 @@
 name: PR labels
+
 on:
-  pull_request_target:
-    branches: [main, production]
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+  # 규칙을 main에 반영하면 기존 PR에도 새 규칙을 적용한다.
+  push:
+    branches: [main]
+    paths:
+      - .github/labeler.yml
+      - .github/workflows/labels.yml
+
 permissions:
   contents: read
   pull-requests: write
   issues: write
+
 jobs:
   labels:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.path == '.github/workflows/test.yml')
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      # 기본 브랜치의 설정과 파일 경로만 사용한다. PR 코드를 체크아웃하거나 실행하지 않는다.
-      - uses: actions/labeler@v7
+      # 쓰기 권한이 있는 작업에서는 PR 코드, 캐시, 아티팩트를 읽거나 실행하지 않는다.
+      # 포크 PR의 workflow_run.pull_requests는 비어 있을 수 있어 열린 PR과 직접 대조한다.
+      - name: Select current open PRs
+        id: targets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numbers=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
+            jq -r --slurpfile event "$GITHUB_EVENT_PATH" '
+              $event[0].workflow_run as $run
+              | .[]
+              | select(.base.ref == "main" or .base.ref == "production")
+              | select(env.GITHUB_EVENT_NAME == "push" or (
+                  .head.repo.id != null and .head.repo.id == $run.head_repository.id and
+                  .head.ref == $run.head_branch and .head.sha == $run.head_sha
+                ))
+              | .number')
+          echo "PRs: ${numbers:-none}"
+          {
+            echo 'numbers<<EOF'
+            echo "$numbers"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sync path labels from the default branch
+        if: steps.targets.outputs.numbers != ''
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
+          pr-number: ${{ steps.targets.outputs.numbers }}
           sync-labels: true
