@@ -16,6 +16,7 @@ export interface Config {
   cookieSameSite: "lax" | "none";
   /** 지금 모집 중인 기수. 지원서에 함께 저장된다 */
   applicationCohort: string;
+  applicationsOpen: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -31,6 +32,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (sameSite !== "lax" && sameSite !== "none") {
     throw new Error(`COOKIE_SAMESITE 는 lax 또는 none 이어야 합니다: ${env.COOKIE_SAMESITE}`);
   }
+  const open = (env.APPLICATIONS_OPEN ?? "true").trim().toLowerCase();
+  if (open !== "true" && open !== "false") {
+    throw new Error("APPLICATIONS_OPEN 값은 true 또는 false여야 합니다.");
+  }
   return {
     port,
     webOrigins: (env.WEB_ORIGINS ?? "http://localhost:5173")
@@ -41,5 +46,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     production: env.NODE_ENV === "production",
     cookieSameSite: sameSite,
     applicationCohort: env.APPLICATION_COHORT?.trim() || "1기",
+    applicationsOpen: open === "true",
   };
 }

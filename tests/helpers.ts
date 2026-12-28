@@ -31,6 +31,7 @@ export function makeApp(overrides: { production?: boolean; cookieSameSite?: "lax
       production: false,
       cookieSameSite: "lax",
       applicationCohort: "1기",
+      applicationsOpen: true,
       ...overrides,
     },
   });
