@@ -1,0 +1,12 @@
+[Unit]
+Description=세미콜론 운영 DB 백업
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+EnvironmentFile=-/etc/semicolon-backend/backup.env
+ExecStart=/usr/local/lib/semicolon-backend/backup.sh
+# 다른 기기로 복사하는 데 실패해도 백업 자체는 성공으로 본다
+ExecStartPost=-+/usr/local/lib/semicolon-backend/copy-backup.sh
+TimeoutStartSec=15min

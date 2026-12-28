@@ -1,0 +1,9 @@
+[Unit]
+Description=세미콜론 운영 DB 백업 (매일 새벽)
+
+[Timer]
+OnCalendar=*-*-* 04:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target
