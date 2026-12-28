@@ -3,6 +3,7 @@ name: test
 on:
   pull_request:
     branches: [main, production]
+    types: [opened, synchronize, reopened, edited]
   workflow_call:
 
 permissions:
@@ -22,6 +23,7 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-retries 15
     steps:
       - name: Only promote this repository's main to production
+        id: promotion
         if: github.base_ref == 'production'
         env:
           SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -40,6 +42,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+        id: install
       - name: Validate deploy scripts
         id: scripts
         run: |
@@ -56,7 +59,11 @@ jobs:
           git archive "$BASE" db/migrations | tar -xC "$RUNNER_TEMP/previous"
           echo "BASE_MIGRATIONS=$RUNNER_TEMP/previous/db/migrations" >> "$GITHUB_ENV"
           echo '### Migration changes' >> "$GITHUB_STEP_SUMMARY"
-          git diff --stat "$BASE" HEAD -- db/migrations db/schema.sql | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet "$BASE" HEAD -- db/migrations db/schema.sql; then
+            echo 'No schema changes.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --stat "$BASE" HEAD -- db/migrations db/schema.sql | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - run: npm run typecheck
         id: typecheck
       - name: Release probes, API, environment isolation and PostgreSQL 16
@@ -69,7 +76,10 @@ jobs:
       - name: Test counts
         if: always() && steps.tests.outcome != 'skipped'
         run: |
-          grep -E 'Tests +[0-9]|Test Files +[0-9]|ℹ (pass|fail|skipped)' "$RUNNER_TEMP/tests.log" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+          echo '### Tests · PostgreSQL 16' >> "$GITHUB_STEP_SUMMARY"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/tests.log" |
+            grep -E 'Tests +[0-9]|Test Files +[0-9]|ℹ (pass|fail|skipped)' |
+            sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
       - run: npm run build
         id: build
       - name: Publish check summary
