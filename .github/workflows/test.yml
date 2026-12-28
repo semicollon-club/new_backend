@@ -47,7 +47,8 @@ jobs:
         id: scripts
         run: |
           for script in scripts/deploy/*.sh; do bash -n "$script"; done
-          node --check scripts/deploy/check-release.mjs
+          for script in scripts/deploy/*.mjs; do node --check "$script"; done
+          bash tests/backup-copy.sh
       - name: Prepare upgrade from the target branch
         id: migrations
         if: github.event_name == 'pull_request'

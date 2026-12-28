@@ -21,6 +21,8 @@ export interface Config {
   deployEnv?: string;
   /** 배포된 커밋. 배포 스크립트가 COMMIT_SHA 로 넣고, /health 에 보여 준다 */
   commit?: string;
+  opsAdminIds?: string[];
+  asahiOpsToken?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -41,6 +43,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("APPLICATIONS_OPEN 값은 true 또는 false여야 합니다.");
   }
   const deployEnv = env.DEPLOY_ENV?.trim() || undefined;
+  const opsAdminIds = (env.OPS_ADMIN_IDS ?? "").split(",").map(id => id.trim().toLowerCase()).filter(Boolean);
+  if (opsAdminIds.some(id => !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))) {
+    throw new Error("OPS_ADMIN_IDS에는 회원 UUID만 지정하세요.");
+  }
+  const asahiOpsToken = env.ASAHI_OPS_TOKEN?.trim() || undefined;
+  if (asahiOpsToken && !/^[a-zA-Z0-9_-]{32,128}$/.test(asahiOpsToken)) {
+    throw new Error("ASAHI_OPS_TOKEN은 32~128자리의 임의 base64url 문자열이어야 합니다.");
+  }
   const commit = env.COMMIT_SHA?.trim() || undefined;
   const webOrigins = (env.WEB_ORIGINS ?? "http://localhost:5173").split(",").map((s) => s.trim()).filter(Boolean);
   if (deployEnv && deployEnv !== "dev" && deployEnv !== "production") throw new Error("잘못된 DEPLOY_ENV");
@@ -69,5 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     applicationsOpen: open === "true",
     deployEnv,
     commit,
+    opsAdminIds,
+    asahiOpsToken,
   };
 }

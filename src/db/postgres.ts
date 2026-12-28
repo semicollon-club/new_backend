@@ -22,6 +22,15 @@ const UNIQUE_VIOLATION = "23505";
 
 export function createPostgresStore(db: Queryable): Store {
   return {
+    async databaseStats() {
+      // Other roles' backend_type is hidden in pg_stat_activity for the restricted API role.
+      const result = await db.query(`select coalesce(sum(numbackends), 0)::int as connections,
+        current_setting('max_connections')::int as capacity
+        from pg_stat_database`);
+      const row = result.rows[0] as { connections: number; capacity: number };
+      return { connections: row.connections, limit: row.capacity };
+    },
+
     async checkReady() {
       // 권한과 필수 열을 확인한다. 실제 회원·지원서 데이터는 읽지 않는다.
       await db.query("select id, username, display_name, password_hash from web.users limit 0");

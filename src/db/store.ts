@@ -34,6 +34,7 @@ export interface ApplicationRecord {
 
 export interface Store {
   checkReady(): Promise<void>;
+  databaseStats(): Promise<{ connections: number; limit: number }>;
   /** 아이디가 이미 있으면 DuplicateUsernameError */
   insertUser(user: UserRecord): Promise<void>;
   findUserByUsername(username: string): Promise<UserRecord | null>;
