@@ -13,8 +13,16 @@
 1. GitHub 이 타입 검사·테스트·빌드를 한다. 실패하면 서버는 그대로다.
 2. 서버가 1분마다 브랜치를 확인하다가, 테스트를 통과한 새 커밋을 받아 빌드한다 (`scripts/deploy/deploy.sh`). 그동안 기존 버전은 계속 돈다.
 3. DB 구조 변경이 들어 있으면 적용한다 ([DATABASE.md](DATABASE.md)). 운영은 먼저 백업한다.
-4. 새 버전으로 재시작하고, `/health` 가 응답하지 않으면 이전 버전으로 되돌린다.
-5. Actions 의 `deploy` 는 새 커밋이 뜰 때까지 기다렸다가 성공·실패를 표시한다.
+4. 서버에서 재시작 후 `/health` 와 `/ready` 의 환경과 커밋을 확인한다. 실패하면 이전 앱으로 되돌린다. DB는 그대로 남는다.
+5. Actions의 `deploy` 는 개발 `https://dev.semicollon.com/api` 또는 운영 `https://www.semicollon.com/api` 를 최대 10분 확인한다. 308을 반환하는 루트 도메인은 사용하지 않는다. 외부 확인 실패만으로 서버가 롤백되지는 않는다.
+
+## CI와 서버 업데이트 순서
+
+- `main`은 PR과 `test` 성공이 필요하다. `production`은 같은 저장소의 `main`에서 시작하고 운영자가 병합한다. 별도 리뷰 승인은 요구하지 않는다. 서버가 찾는 검사명 `test`와 `test / test`를 유지한다.
+- PR은 임시 PostgreSQL 16에서 빈 DB와 대상 브랜치의 DB를 각각 검증한다. 기존 마이그레이션을 편집하거나 삭제하지 않는다. 테스트 DB는 `localhost`의 전용 인스턴스로 한정하고 계정 생성 권한이 필요하다. 서버 DB 주소를 넣지 않는다.
+- 병합 전에 기존 두 환경 파일의 `DEPLOY_ENV`, `DATABASE_URL` 사용자와 DB 이름(`semicolon_dev` 또는 `semicolon_production`), `WEB_ORIGINS`를 아래 설치 기본값과 대조한다. 운영에는 `https://semicollon.com,https://www.semicollon.com`, 개발에는 `https://dev.semicollon.com,http://localhost:5173`을 쓴다. 서버가 릴리스마다 40자리 `COMMIT_SHA`를 주입한다.
+- 앱을 개발, 운영 순으로 배포하고 두 환경의 `/api/ready`가 모두 200이 된 뒤 서버에서 이 버전의 `sudo scripts/deploy/install.sh`를 다시 실행한다. 기존 환경 파일은 자동으로 덮어쓰지 않는다. 그전에는 기존 타이머와 GitHub의 새 외부 검사가 함께 동작한다.
+- `/api/health`는 프로세스, `/api/version`은 환경과 SHA, `/api/ready`는 필수 DB 열의 읽기 권한까지 확인한다. 503이면 DB 권한·연결과 마이그레이션을 확인한다. 이전 SHA가 지속되면 아래 로그에서 승인 대기, 백업, 빌드, 롤백 여부를 확인한다.
 
 GitHub 이 서버에 명령을 보내는 self-hosted runner 는 쓰지 않는다. 공개 저장소에서는 외부인의 PR 이 runner 에서 코드를 실행할 수 있기 때문이다. 서버가 스스로 받아 가므로 서버에 GitHub 토큰도 두지 않는다.
 

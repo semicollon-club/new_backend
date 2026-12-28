@@ -33,6 +33,7 @@ export interface ApplicationRecord {
 }
 
 export interface Store {
+  checkReady(): Promise<void>;
   /** 아이디가 이미 있으면 DuplicateUsernameError */
   insertUser(user: UserRecord): Promise<void>;
   findUserByUsername(username: string): Promise<UserRecord | null>;

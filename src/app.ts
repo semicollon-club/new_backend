@@ -29,9 +29,21 @@ export function createApp(deps: {
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
 
+  const version = { env: config.deployEnv, commit: config.commit };
+  app.get("/version", (_req, res) => {
+    res.set("Cache-Control", "no-store").json(version);
+  });
   app.get("/health", (_req, res) => {
+    res.set("Cache-Control", "no-store").json({ ok: true, ...version });
+  });
+  app.get("/ready", async (_req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, env: config.deployEnv, commit: config.commit });
+    try {
+      await store.checkReady();
+      res.json({ ok: true, ...version });
+    } catch {
+      res.status(503).json({ ok: false, ...version });
+    }
   });
 
   app.use(["/auth", "/applications"], (_req, res, next) => {

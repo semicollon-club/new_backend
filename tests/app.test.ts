@@ -26,6 +26,16 @@ describe("공통", () => {
     expect(typeof res.body.error).toBe("string");
   });
 
+  it("DB 실패 시 ready만 503이고 연결 정보는 노출되지 않는다", async () => {
+    const version = { env: "dev", commit: "abc" };
+    const { app, store } = makeApp({ deployEnv: "dev", commit: "abc" });
+    await request(app).get("/version").expect("Cache-Control", "no-store").expect(200, version);
+    await request(app).get("/ready").expect(200, { ok: true, ...version });
+    store.checkReady = async () => { throw new Error("private database URL"); };
+    await request(app).get("/ready").expect("Cache-Control", "no-store").expect(503, { ok: false, ...version });
+    await request(app).get("/health").expect(200, { ok: true, ...version });
+  });
+
   it("깨진 JSON 은 400 + { error }", async () => {
     const { app } = makeApp();
     const res = await request(app)

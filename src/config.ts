@@ -40,18 +40,34 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (open !== "true" && open !== "false") {
     throw new Error("APPLICATIONS_OPEN 값은 true 또는 false여야 합니다.");
   }
+  const deployEnv = env.DEPLOY_ENV?.trim() || undefined;
+  const commit = env.COMMIT_SHA?.trim() || undefined;
+  const webOrigins = (env.WEB_ORIGINS ?? "http://localhost:5173").split(",").map((s) => s.trim()).filter(Boolean);
+  if (deployEnv && deployEnv !== "dev" && deployEnv !== "production") throw new Error("잘못된 DEPLOY_ENV");
+  if (env.NODE_ENV === "production") {
+    if (!deployEnv || !commit || !/^[a-f0-9]{40}$/.test(commit)) throw new Error("DEPLOY_ENV 또는 COMMIT_SHA 확인 필요");
+    const db = new URL(databaseUrl);
+    const account = `semicolon_${deployEnv}`;
+    if (db.pathname !== `/${account}` || db.username !== account || db.searchParams.has("database") || db.searchParams.has("user")) {
+      throw new Error("DATABASE_URL의 계정 또는 DB가 배포 환경과 다릅니다.");
+    }
+    const production = ["https://semicollon.com", "https://www.semicollon.com"];
+    const dev = "https://dev.semicollon.com";
+    const allowed = deployEnv === "production" ? production : [dev, "http://localhost:5173", "http://127.0.0.1:5173"];
+    if (!webOrigins.length || !webOrigins.every((origin) => allowed.includes(origin)) ||
+        (deployEnv === "dev" && !webOrigins.includes(dev))) {
+      throw new Error("WEB_ORIGINS가 배포 환경과 다릅니다.");
+    }
+  }
   return {
     port,
-    webOrigins: (env.WEB_ORIGINS ?? "http://localhost:5173")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
+    webOrigins,
     databaseUrl,
     production: env.NODE_ENV === "production",
     cookieSameSite: sameSite,
     applicationCohort: env.APPLICATION_COHORT?.trim() || "1기",
     applicationsOpen: open === "true",
-    deployEnv: env.DEPLOY_ENV?.trim() || undefined,
-    commit: env.COMMIT_SHA?.trim() || undefined,
+    deployEnv,
+    commit,
   };
 }

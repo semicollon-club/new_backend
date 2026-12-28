@@ -66,6 +66,10 @@ export async function pendingMigrations(db: Db, migrations: Migration[]): Promis
   const { rows } = await db.query("select name, checksum from deploy.migrations");
   const applied = new Map((rows as { name: string; checksum: string }[]).map((row) => [row.name, row.checksum]));
   const last = [...applied.keys()].sort().at(-1) ?? "";
+  const names = new Set(migrations.map(({ name }) => name));
+  for (const name of applied.keys()) {
+    if (!names.has(name)) throw new Error(`이미 적용한 파일이 없습니다: ${name}`);
+  }
 
   for (const { name, checksum } of migrations) {
     if (applied.has(name) && applied.get(name) !== checksum) {

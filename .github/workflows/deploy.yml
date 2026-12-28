@@ -28,15 +28,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: 서버가 새 버전으로 바뀌는지 확인
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 공개 경로에서 환경·커밋·DB 준비 확인
         env:
-          # 개발 서버는 직접, 운영은 방문자와 같은 길(Vercel)로 확인한다
-          HEALTH_URL: ${{ github.ref_name == 'production' && 'https://semicollon.com/api/health' || 'https://gpu-server.tail17099d.ts.net:8443/health' }}
-        run: |
-          for _ in $(seq 60); do
-            health=$(curl -sS --max-time 10 "$HEALTH_URL" || true)
-            if [[ $health == *"$GITHUB_SHA"* ]]; then echo "배포 완료: $health"; exit 0; fi
-            sleep 10
-          done
-          echo "::error::10분 안에 새 버전이 뜨지 않음. 마지막 응답: ${health:-없음} (확인 방법: docs/DEPLOY.md 의 문제 해결)"
-          exit 1
+          TARGET: ${{ github.ref_name == 'production' && 'production' || 'dev' }}
+        run: node scripts/deploy/check-release.mjs "$TARGET" "$GITHUB_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
