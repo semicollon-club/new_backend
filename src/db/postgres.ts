@@ -23,9 +23,10 @@ const UNIQUE_VIOLATION = "23505";
 export function createPostgresStore(db: Queryable): Store {
   return {
     async databaseStats() {
-      const result = await db.query(`select count(*)::int as connections,
+      // Other roles' backend_type is hidden in pg_stat_activity for the restricted API role.
+      const result = await db.query(`select coalesce(sum(numbackends), 0)::int as connections,
         current_setting('max_connections')::int as capacity
-        from pg_stat_activity where backend_type = 'client backend'`);
+        from pg_stat_database`);
       const row = result.rows[0] as { connections: number; capacity: number };
       return { connections: row.connections, limit: row.capacity };
     },
