@@ -1,5 +1,6 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config.js";
 import { FRONT_ORIGIN, makeApp } from "./helpers.js";
 
 describe("공통", () => {
@@ -8,6 +9,14 @@ describe("공통", () => {
     const res = await request(app).get("/health");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
+  });
+
+  it("배포된 서버의 GET /health 는 실행 중인 커밋도 보여 준다", async () => {
+    const { commit } = loadConfig({ DATABASE_URL: "postgresql://x", COMMIT_SHA: "abc123" });
+    const { app } = makeApp({ commit });
+    const res = await request(app).get("/health");
+    expect(res.body).toEqual({ ok: true, commit: "abc123" });
+    expect(res.headers["cache-control"]).toBe("no-store");
   });
 
   it("없는 주소는 404 + { error }", async () => {

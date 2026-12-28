@@ -17,6 +17,8 @@ export interface Config {
   /** 지금 모집 중인 기수. 지원서에 함께 저장된다 */
   applicationCohort: string;
   applicationsOpen: boolean;
+  /** 배포된 커밋. 배포 스크립트가 COMMIT_SHA 로 넣고, /health 에 보여 준다 */
+  commit?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -47,5 +49,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSameSite: sameSite,
     applicationCohort: env.APPLICATION_COHORT?.trim() || "1기",
     applicationsOpen: open === "true",
+    commit: env.COMMIT_SHA?.trim() || undefined,
   };
 }

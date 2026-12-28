@@ -47,7 +47,7 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 
 | 메서드 · 경로 | 요청 본문 | 성공 | 실패 |
 | --- | --- | --- | --- |
-| `GET /health` | — | `200 {ok:true}` | — |
+| `GET /health` | — | `200 {ok:true}` (배포된 서버는 `commit` 도) | — |
 | `POST /auth/register` | `{username, password, displayName}` | `201 {user}` (세션은 만들지 않음) | `400` 입력 오류, `409` 아이디 중복 |
 | `POST /auth/login` | `{username, password}` | `200 {user}` + `sid` 쿠키 | `400`, `401` |
 | `POST /auth/logout` | — | `200 {ok:true}` + 쿠키 삭제 | — |
@@ -103,7 +103,7 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 
 | 메서드 · 경로 | 요청 본문 | 성공 | 실패 |
 | --- | --- | --- | --- |
-| `GET /health` | — | `200 {ok:true}` | — |
+| `GET /health` | — | `200 {ok:true}` (배포된 서버는 `commit` 도) | — |
 | `POST /auth/register` | `{username, password, displayName}` | `201 {user}` (세션은 만들지 않음) | `400` 입력 오류, `409` 아이디 중복 |
 | `POST /auth/login` | `{username, password}` | `200 {user}` + `sid` 쿠키 | `400`, `401` |
 | `POST /auth/logout` | — | `200 {ok:true}` + 쿠키 삭제 | — |
@@ -162,11 +162,11 @@ tests/             # vitest + supertest
 - 로그인 시도 횟수 제한 (`src/http/rateLimit.ts` 를 `/auth/login` 에도 걸면 된다)
 - 운영진 권한(role)과 지원서 조회·심사 API, 공지·게시판
 
-## 배포 (동아리 원격 서버)
+## 배포 (동아리 서버)
 
-- 서버: Windows PC `semicollon-worker-1`, 폴더 `C:\semicolon_backend\new_backend`. 작업 스케줄러 `semicolon-backend` 가 부팅 시 실행하고, 죽으면 5초 뒤 다시 켠다.
-- 요청 경로: `https://semicollon.com/api/*` → Vercel rewrite(프론트 저장소 `vercel.json`) → Tailscale Funnel `https://semicollon-worker-1.tail17099d.ts.net` → `localhost:8788`
+- 서버: 리눅스 `gpu-server`, 폴더 `/srv/semicolon-backend/current`. systemd 의 `semicolon-backend` 가 부팅 시 실행하고, 죽으면 5초 뒤 다시 켠다.
+- 요청 경로: `https://semicollon.com/api/*` → Vercel rewrite(프론트 저장소 `vercel.json`) → Tailscale Funnel `https://gpu-server.tail17099d.ts.net` → `localhost:8788`
 - 프론트와 같은 도메인으로 보이므로 Safari 에서도 로그인이 유지된다. 이때 `COOKIE_SAMESITE=lax` 를 쓴다.
-- 변수(원격의 `.env`): `DATABASE_URL`, `NODE_ENV=production`, `WEB_ORIGINS=https://semicollon.com`, `COOKIE_SAMESITE=lax`, `APPLICATION_COHORT`
-- 업데이트: `production` 브랜치에 병합하면 GitHub Actions 가 테스트한 뒤 자동으로 배포한다. `main` 은 배포되지 않는다. 설치와 문제 해결은 [docs/DEPLOY.md](docs/DEPLOY.md)
-- 로그: `C:\semicolon_backend\logs\server.log`
+- 변수(서버의 `/etc/semicolon-backend.env`): `DATABASE_URL`, `NODE_ENV=production`, `WEB_ORIGINS=https://semicollon.com`, `COOKIE_SAMESITE=lax`, `APPLICATION_COHORT`, `APPLICATIONS_OPEN`
+- 업데이트: `production` 브랜치에 병합하면 테스트를 통과한 커밋을 서버가 자동으로 받아 배포한다. `main` 은 배포되지 않는다. 설치와 문제 해결은 [docs/DEPLOY.md](docs/DEPLOY.md)
+- 로그: `journalctl -u semicolon-backend`

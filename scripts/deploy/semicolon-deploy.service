@@ -1,0 +1,22 @@
+[Unit]
+Description=세미콜론 백엔드 배포 확인 (production 브랜치)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/semicolon-backend.env
+
+[Service]
+Type=oneshot
+User=semicolon-deploy
+Environment=npm_config_cache=/srv/semicolon-backend/.npm
+Environment=npm_config_update_notifier=false
+ExecStart=/usr/local/lib/semicolon-backend/deploy.sh
+TimeoutStartSec=15min
+
+# 빌드 도구가 서버의 다른 자료와 내부 네트워크에 닿지 못하게 막는다. 재시작에 sudo 를 쓰므로 NoNewPrivileges 는 켜지 않는다.
+ProtectSystem=strict
+ReadWritePaths=/srv/semicolon-backend
+ProtectHome=yes
+InaccessiblePaths=-/mnt -/media
+PrivateTmp=yes
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
