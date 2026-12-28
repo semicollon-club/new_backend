@@ -16,7 +16,8 @@ case $target in
 esac
 REPO=semicollon-club/new_backend
 SERVICE=semicolon-backend@$target.service
-HEALTH=http://127.0.0.1:$(sed -n 's/^PORT=//p' "/etc/semicolon-backend/$target.env")/health
+port=$(sed -n 's/^PORT=//p' "/etc/semicolon-backend/$target.env")
+[[ $port =~ ^[0-9]+$ ]] || exit 1
 
 cd "/srv/semicolon-backend/$target"
 
@@ -39,7 +40,7 @@ if [[ ! -d releases/$latest ]]; then
   # test 가 아직 끝나지 않았으면 다음 실행 때 다시 확인한다.
   result=$(curl -fsS --max-time 20 "https://api.github.com/repos/$REPO/commits/$latest/check-runs?per_page=100" | node -e '
     const { check_runs } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-    const tests = check_runs.filter((run) => run.name === "test" || run.name === "test / test");
+    const tests = check_runs.filter((run) => run.app?.slug === "github-actions" && (run.name === "test" || run.name === "test / test"));
     if (tests.length === 0 || tests.some((run) => run.status !== "completed")) console.log("pending");
     else console.log(tests.every((run) => run.conclusion === "success") ? "success" : "failure");
   ')
@@ -66,6 +67,10 @@ if [[ ! -d releases/$latest ]]; then
   chmod 755 "$build"
   mv -- "$build" "releases/$latest"
 fi
+
+# 빌드나 승인 대기 중 더 새 커밋이 올라왔다면 이전 버전으로 DB를 바꾸지 않는다.
+head=$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$branch" | cut -f1)
+if [[ $head != "$latest" ]]; then exit 0; fi
 
 # DB 구조 변경. 새 버전에 들어 있는 파일을, 이 환경의 DB 에만 접속할 수 있는 배포 계정으로 적용한다.
 migrate() (
@@ -99,11 +104,7 @@ fi
 switch_to() {
   ln -sfn "releases/$1" current.new && mv -T current.new current || return 1
   sudo /usr/bin/systemctl restart "$SERVICE" || return 1
-  for _ in {1..30}; do
-    sleep 1
-    if curl -fs --max-time 3 -o /dev/null "$HEALTH"; then return 0; fi
-  done
-  return 1
+  node /usr/local/lib/semicolon-backend/check-release.mjs "$target" "$1" "$port" "${2:-}"
 }
 
 if switch_to "$latest"; then
@@ -115,7 +116,8 @@ if switch_to "$latest"; then
 fi
 
 echo "$latest" > failed
-if [[ -n $current ]] && switch_to "$current"; then
+# /ready 도입 전 릴리스도 복원할 수 있게 롤백은 /health의 환경과 SHA로 확인한다.
+if [[ -n $current ]] && switch_to "$current" rollback; then
   echo "배포 실패: ${latest:0:7} 가 응답하지 않아 이전 버전 ${current:0:7} 로 되돌림 (적용한 DB 구조 변경은 남아 있음)"
 else
   echo "배포 실패: ${latest:0:7} 가 응답하지 않고 되돌리지도 못함. 서버를 직접 확인해야 함"

@@ -56,7 +56,7 @@ for target in production dev; do
 
   if [[ ! -e /etc/semicolon-backend/$target.env ]]; then
     case $target in
-      production) port=8788 origins=https://semicollon.com ;;
+      production) port=8788 origins=https://semicollon.com,https://www.semicollon.com ;;
       dev) port=8789 origins=https://dev.semicollon.com,http://localhost:5173 ;;
     esac
     cat > "/etc/semicolon-backend/$target.env" <<EOF
@@ -76,6 +76,7 @@ EOF
 done
 
 install -d -m 700 -o postgres -g postgres /var/backups/semicolon
+install -m 644 check-release.mjs /usr/local/lib/semicolon-backend/
 install -m 755 deploy.sh backup.sh copy-backup.sh /usr/local/lib/semicolon-backend/
 install -m 755 approve-migration.sh /usr/local/sbin/semicolon-approve-migration
 install -m 644 ./*.service ./*.timer /etc/systemd/system/
