@@ -1,0 +1,18 @@
+name: PR labels
+on:
+  pull_request_target:
+    branches: [main, production]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # 기본 브랜치의 설정과 파일 경로만 사용한다. PR 코드를 체크아웃하거나 실행하지 않는다.
+      - uses: actions/labeler@v7
+        with:
+          sync-labels: true

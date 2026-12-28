@@ -1,0 +1,18 @@
+ci:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**"]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**","*.md"]
+tests:
+  - changed-files:
+      - any-glob-to-any-file: ["tests/**"]
+api:
+  - changed-files:
+      - any-glob-to-any-file: ["src/**"]
+database:
+  - changed-files:
+      - any-glob-to-any-file: ["db/**","src/db/**"]
+deployment:
+  - changed-files:
+      - any-glob-to-any-file: ["scripts/deploy/**"]

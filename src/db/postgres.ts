@@ -22,6 +22,13 @@ const UNIQUE_VIOLATION = "23505";
 
 export function createPostgresStore(db: Queryable): Store {
   return {
+    async checkReady() {
+      // 권한과 필수 열을 확인한다. 실제 회원·지원서 데이터는 읽지 않는다.
+      await db.query("select id, username, display_name, password_hash from web.users limit 0");
+      await db.query("select token_hash, user_id, expires_at from web.sessions limit 0");
+      await db.query("select id, cohort, name, student_id, major, contact, motivation, status from web.applications limit 0");
+    },
+
     async insertUser(user: UserRecord) {
       try {
         await db.query(
@@ -93,16 +100,15 @@ export function createPostgresStore(db: Queryable): Store {
 
 /** 운영용: 접속 문자열로 커넥션 풀을 만들고, 테이블에 접근되는지 확인한 뒤 저장소를 돌려준다. */
 export async function openPostgresStore(connectionString: string): Promise<Store> {
-  const pool = new pg.Pool({ connectionString, max: 5 });
+  const pool = new pg.Pool({ connectionString, max: 5, connectionTimeoutMillis: 3000, statement_timeout: 5000 });
+  const store = createPostgresStore(pool as unknown as Queryable);
   // 유휴 연결이 끊겨도(풀러 재시작 등) 프로세스가 죽지 않게 로그만 남긴다.
   pool.on("error", (err) => console.error("[my_back] DB 유휴 연결 오류:", err.message));
   try {
-    await pool.query("select 1 from web.users limit 0");
-    await pool.query("select 1 from web.sessions limit 0");
-    await pool.query("select 1 from web.applications limit 0");
+    await store.checkReady();
   } catch (e) {
     await pool.end();
     throw new Error(`DB 연결 확인 실패: ${(e as Error).message}`);
   }
-  return createPostgresStore(pool as unknown as Queryable);
+  return store;
 }

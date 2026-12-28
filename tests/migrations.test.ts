@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { testDatabase as url } from "./testDatabase.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApprovalNeeded, isDestructive, loadMigrations, migrate, type Migration } from "../src/db/migrations.js";
 
@@ -39,8 +40,6 @@ describe("db/migrations 파일", () => {
 });
 
 // 실제 PostgreSQL 이 필요한 시험. CI 는 TEST_DATABASE_URL 을 넣어 항상 돌린다. 로컬에서 돌리는 방법: docs/DATABASE.md
-const url = process.env.TEST_DATABASE_URL;
-
 describe.skipIf(!url)("실제 PostgreSQL 에 적용", () => {
   const admin = new pg.Client({ connectionString: url });
   const opened: { name: string; client: pg.Client }[] = [];
@@ -107,6 +106,7 @@ describe.skipIf(!url)("실제 PostgreSQL 에 적용", () => {
   it("적용한 파일을 고치거나 앞 번호로 끼워 넣으면 거부한다", async () => {
     const db = await emptyDb();
     await migrate(db, [change("0002_a.sql", "create table a (id int)")]);
+    await expect(migrate(db, [])).rejects.toThrow("이미 적용한 파일이 없습니다");
     await expect(migrate(db, [change("0002_a.sql", "create table a (id text)")])).rejects.toThrow("바뀌었습니다");
     await expect(
       migrate(db, [change("0001_z.sql", "create table z (id int)"), change("0002_a.sql", "create table a (id int)")]),
