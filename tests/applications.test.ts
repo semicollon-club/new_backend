@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
 import { rateLimit } from "../src/http/rateLimit.js";
 import { FRONT_ORIGIN, makeStoreWithDb } from "./helpers.js";
 
@@ -14,16 +15,38 @@ const valid = {
   agreePrivacy: true,
 };
 
-function setup() {
+function setup(applicationsOpen = true) {
   const { store, mem } = makeStoreWithDb();
   const app = createApp({
     store,
-    config: { webOrigins: [FRONT_ORIGIN], production: false, cookieSameSite: "lax", applicationCohort: "1기" },
+    config: { webOrigins: [FRONT_ORIGIN], production: false, cookieSameSite: "lax", applicationCohort: "1기", applicationsOpen },
   });
   const rows = () =>
     mem.public.many("select cohort, name, student_id, major, contact, motivation, status from web.applications");
   return { app, rows };
 }
+
+describe("모집 상태", () => {
+  it("기존 설치는 접수 가능하며 잘못된 설정은 즉시 거부한다", () => {
+    const env = { DATABASE_URL: "postgres://example.invalid" };
+    expect(loadConfig(env).applicationsOpen).toBe(true);
+    expect(loadConfig({ ...env, APPLICATIONS_OPEN: "false" }).applicationsOpen).toBe(false);
+    expect(() => loadConfig({ ...env, APPLICATIONS_OPEN: "no" })).toThrow("APPLICATIONS_OPEN");
+  });
+
+  it.each([true, false])("공개 상태와 기수만 반환한다 (%s)", async (open) => {
+    const { app } = setup(open);
+    const res = await request(app).get("/applications/status").expect(200);
+    expect(res.body).toEqual({ open, cohort: "1기" });
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("마감 후 직접 제출해도 저장되지 않는다", async () => {
+    const { app, rows } = setup(false);
+    await request(app).post("/applications").send(valid).expect(409);
+    expect(rows()).toHaveLength(0);
+  });
+});
 
 describe("POST /applications", () => {
   it("저장하고 201 + {ok:true}. 기수·상태·연락처 하이픈이 채워진다", async () => {

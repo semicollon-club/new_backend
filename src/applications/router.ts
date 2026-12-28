@@ -42,8 +42,12 @@ export const applicationSchema = z.object({
  * 부원 모집 지원서 제출. 로그인과 무관 — 비회원도 제출할 수 있다.
  * 심사·조회 API 는 아직 없다 (운영진 권한이 먼저 필요). 지원서는 Supabase 에서 확인한다.
  */
-export function createApplicationsRouter(store: Store, opts: { cohort: string }): Router {
+export function createApplicationsRouter(store: Store, opts: { cohort: string; open: boolean }): Router {
   const router = Router();
+
+  router.get("/status", (_req, res) => {
+    res.json({ open: opts.open, cohort: opts.cohort });
+  });
 
   const windowMs = 10 * 60 * 1000;
   const message = "지원서를 너무 자주 보냈어요. 잠시 후 다시 시도해 주세요.";
@@ -53,6 +57,10 @@ export function createApplicationsRouter(store: Store, opts: { cohort: string })
   const perPeer = rateLimit({ windowMs, max: 100, message });
 
   router.post("/", perPeer, perVisitor, async (req, res, next) => {
+    if (!opts.open) {
+      res.status(409).json({ error: "현재 모집 기간이 아닙니다." });
+      return;
+    }
     try {
       const parsed = applicationSchema.safeParse(req.body ?? {});
       if (!parsed.success) {

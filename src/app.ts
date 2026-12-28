@@ -14,7 +14,7 @@ import { originGuard } from "./http/originGuard.js";
  */
 export function createApp(deps: {
   store: Store;
-  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort">;
+  config: Pick<Config, "webOrigins" | "production" | "cookieSameSite" | "applicationCohort" | "applicationsOpen">;
 }) {
   const { store, config } = deps;
   const auth = createAuthService(store);
@@ -33,8 +33,15 @@ export function createApp(deps: {
     res.json({ ok: true });
   });
 
+  app.use(["/auth", "/applications"], (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.use("/auth", createAuthRouter(auth, { production: config.production, sameSite: config.cookieSameSite }));
-  app.use("/applications", createApplicationsRouter(store, { cohort: config.applicationCohort }));
+  app.use("/applications", createApplicationsRouter(store, {
+    cohort: config.applicationCohort,
+    open: config.applicationsOpen,
+  }));
 
   // 모든 응답은 { error } 형태 — 프론트가 이 문구를 그대로 화면에 보여준다.
   app.use((_req, res) => {
