@@ -6,7 +6,7 @@
 
 1. [배포 절차](DEPLOY.md)에 따라 개발 환경에 API를 먼저 반영한다. 운영으로 승격하기 전에 개발 전용 계정으로 권한 부여와 회수를 확인한다. 마이그레이션은 없다.
 2. 호스트 스크립트는 일반 API 자동 배포와 별개다. 승인된 릴리스에서 `sudo bash scripts/deploy/install.sh`를 실행한다. 이 명령은 기존 DB, 배포 계정, 타이머 설정도 점검하므로 기존 운영 절차에 따라 실행한다. 수집 계정 `semicolon_monitor`는 로그인, DB 역할, sudo 권한이 없다.
-3. 해당 환경의 `/etc/semicolon-backend/dev.env` 또는 `production.env`에 `OPS_ADMIN_IDS`를 설정한다. 해당 환경에서 운영진이 로그인한 뒤 자기 `/auth/me`로 확인한 UUID를 대조해 쉼표로 구분한다. 표시 이름은 권한 기준으로 쓰지 않는다. 각 환경의 ID와 토큰을 분리한다. 설정 변경 후 해당 환경의 `semicolon-backend@dev` 또는 `semicolon-backend@production`만 재시작한다.
+3. 해당 환경의 `/etc/semicolon-backend/dev.env` 또는 `production.env`에 `OPS_ADMIN_IDS`를 설정한다. 해당 환경에서 운영진이 로그인한 뒤 자기 `/auth/me`로 확인한 UUID를 대조해 쉼표로 구분한다. 표시 이름은 권한 기준으로 쓰지 않는다. 등록된 운영진은 운영 화면과 함께 [Work 글 관리](#work-글-관리) 권한도 갖는다. 각 환경의 ID와 토큰을 분리한다. 설정 변경 후 해당 환경의 `semicolon-backend@dev` 또는 `semicolon-backend@production`만 재시작한다.
 4. `systemctl start semicolon-monitor.service` 후 `systemctl status semicolon-monitor.timer` 및 `journalctl -u semicolon-monitor.service -n 20`으로 확인한다. Account → Operations에서 서버 샘플, 복원 시각, 실제 버전과 배포 기록을 비교한다. 설치 후 첫 정기 백업 완료 전에는 복원·복사 기록이 비어 있다. 즉시 확인이 필요하면 먼저 디스크와 DB 부하를 확인한 뒤 기존 `semicolon-backup.service`를 한 번 실행한다.
 5. 서버 재부팅 시 두 백엔드의 enabled 상태, 배포·백업·수집 타이머의 active 상태와 `/api/ready`를 모두 확인한다. enabled 플래그만으로 부팅 성공을 판정하지 않는다.
 
@@ -44,6 +44,12 @@
 | `/release` | FE·BE의 다음 운영 승격 후보와 비교 링크 |
 
 배포, DB 변경, 파일 및 셸 실행 경로는 없다. 응답은 `{ "text": "..." }` 형식이다. 조회 오류 시 400, 429, 502와 `error` 필드를 확인한다.
+
+## Work 글 관리
+
+등록된 운영진은 Account → Manage work(`/manage`)에서 글을 쓰고, 공개하고, 순서를 바꾼다. 글을 쓸 사람을 늘릴 때는 서버 설정을 고치지 않고 같은 화면의 Editors에 아이디를 추가한다. 편집자는 글만 관리하고 운영 화면은 볼 수 없다. 빼면 다음 요청부터 막힌다. 개발과 운영은 계정과 글이 따로라서 각각 지정한다.
+
+운영진이나 편집자 계정이 도용되면 공개 글이 바뀔 수 있다. 의심되면 `OPS_ADMIN_IDS` 또는 Editors에서 먼저 빼고, 백엔드 로그의 `[my_back] 아이디: ...` 기록에서 바뀐 글을 확인한다. 지운 글은 매일 만드는 DB 백업에서 찾는다.
 
 ## 장애 대응 및 되돌리기
 

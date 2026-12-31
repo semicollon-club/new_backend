@@ -7,7 +7,7 @@
 
 ## 순서
 
-1. `db/migrations` 에 다음 번호로 파일을 추가한다. 예: `0002_add_notices.sql`
+1. `db/migrations` 에 다음 번호로 파일을 추가한다. 예: `0003_add_notices.sql`
 
    ```sql
    -- 공지사항

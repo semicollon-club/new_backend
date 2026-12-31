@@ -1,5 +1,7 @@
 import cookieParser from "cookie-parser";
 import express, { type ErrorRequestHandler } from "express";
+import { createActivitiesRouter } from "./activities/router.js";
+import { createManageRouter } from "./activities/manage.js";
 import { createApplicationsRouter } from "./applications/router.js";
 import { createAuthRouter } from "./auth/router.js";
 import { createAuthService } from "./auth/service.js";
@@ -60,6 +62,8 @@ export function createApp(deps: {
     cohort: config.applicationCohort,
     open: config.applicationsOpen,
   }));
+  app.use("/activities", createActivitiesRouter(store));
+  app.use("/manage", createManageRouter(auth, store, config.opsAdminIds));
 
   // 모든 응답은 { error } 형태 — 프론트가 이 문구를 그대로 화면에 보여준다.
   app.use((_req, res) => {

@@ -41,6 +41,7 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 | `COOKIE_SAMESITE` | `lax` | 프론트와 백엔드가 **다른 사이트**면 `none` (예: semicollon.com ↔ `*.up.railway.app`). `Secure`·`Partitioned` 자동 |
 | `APPLICATION_COHORT` | `1기` | 지금 모집 중인 기수. 지원서의 `cohort` 로 저장된다. 다음 모집 때 바꾼다 |
 | `APPLICATIONS_OPEN` | `true` | 마감 시 `false`로 변경하고 API를 재시작한다. 기존 설치는 계속 접수한다. |
+| `OPS_ADMIN_IDS` | (없음) | 운영진의 회원 UUID (콤마 구분). 운영 화면과 Work 글 관리를 쓸 수 있다 ([docs/OPERATIONS.md](docs/OPERATIONS.md)) |
 
 ## API
 
@@ -56,6 +57,14 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 | `GET /auth/me` | — (쿠키) | `200 {user}` 또는 `200 {user:null}` | — |
 | `GET /applications/status` | — | `200 {open, cohort}` | — |
 | `POST /applications` | `{name, studentId, major, contact, motivation, agreePrivacy}` | `201 {ok:true}` | `400` 입력 오류, `409` 접수 마감, `429` 너무 잦은 제출 |
+| `GET /activities` | — | `200 {activities}` 공개한 Work 글, 화면에 보이는 순서 | — |
+| `GET /manage/access` | — (쿠키) | `200 {allowed}` | `401` |
+| `GET /manage/activities` | — (쿠키) | `200 {activities, operator}` 초안 포함 | `401`, `403` 편집 권한 없음 (아래도 같음) |
+| `POST /manage/activities` | 글 | `201 {activity}` | `400` 입력 오류 `{error, field}`, `409` 주소 중복 |
+| `PUT /manage/activities/:id` | 글 + `version` | `200 {activity}` | `400`, `404`, `409` 주소 중복 또는 다른 사람이 먼저 저장함 |
+| `DELETE /manage/activities/:id?version=` | — | `200 {ok:true}` | `404`, `409` 공개 중이거나 다른 사람이 먼저 저장한 글 |
+| `PUT /manage/order` | `{ids}` | `200 {ok:true}` | `400` |
+| `GET·POST /manage/editors`, `DELETE /manage/editors/:id` | `{username}` | 편집자 목록, 추가, 빼기 | `403` 운영진 아님, `404` 없는 아이디 |
 
 입력 규칙: 아이디 `^[a-z0-9_]{3,20}$` (로그인 시 대소문자 무시), 비밀번호 8~200자, 이름 1~50자(앞뒤 공백 제거).
 
@@ -64,7 +73,15 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 - `agreePrivacy: true` (개인정보 수집·이용 동의) 가 없으면 거절한다.
 - 기수는 `APPLICATION_COHORT`, 상태는 DB 기본값 `pending`.
 - 같은 IP 에서 10분에 5번까지 (메모리 기반 — 서버 1대 기준).
-- 접수된 지원서 조회·심사 API 는 아직 없다 (운영진 권한이 먼저 필요). 지금은 서버 관리자가 DB 에서 본다.
+- 접수된 지원서 조회·심사 API 는 아직 없다. 지금은 서버 관리자가 DB 에서 본다.
+
+Work 글 (`web.activities`):
+- 글을 쓸 수 있는 사람은 운영진(`OPS_ADMIN_IDS`)과, 운영진이 지정한 편집자(`web.editors`)다. 가입만으로는 권한이 생기지 않고, 요청마다 다시 확인한다. 편집자는 다른 편집자를 지정할 수 없고 서버 현황이나 지원서도 볼 수 없다.
+- 상태는 `draft` 와 `published` 다. 초안은 제목과 주소만 있어도 저장된다. 공개한 글은 주소(`slug`)를 바꾸거나 지울 수 없고, 먼저 초안으로 내려야 한다.
+- 저장할 때마다 `version` 이 늘어난다. 읽은 뒤에 다른 사람이 저장했으면 `409` 로 거절해 덮어쓰지 않는다.
+- `/manage` 의 오류 문구는 영문인 관리 화면이 그대로 보여 주므로 영어다. 입력 규칙은 `src/activities/input.ts` 에 있다.
+- 누가 무엇을 바꿨는지 백엔드 로그에 남는다: `journalctl -u semicolon-backend@production | grep my_back`
+- `GET /activities` 는 Vercel 이 마지막 응답을 일주일까지 보관했다가 이 서버가 꺼져 있을 때만 대신 보낸다 (`stale-if-error`). 공개하면 안 되는 내용을 급히 내렸다면 Vercel 의 CDN 캐시도 비운다.
 
 ## 구조
 
@@ -77,6 +94,10 @@ src/
 ├─ http/cors.ts    # 허용목록 기반 CORS (credentials 허용)
 ├─ http/originGuard.ts # 허용 안 된 출처의 POST 등 차단 (CSRF 방어)
 ├─ http/rateLimit.ts   # IP 별 요청 횟수 제한 (메모리)
+├─ activities/
+│  ├─ router.ts    # GET /activities 공개 글 목록
+│  ├─ manage.ts    # /manage/* 글 관리와 편집자 지정
+│  └─ input.ts     # 글 입력 규칙
 ├─ applications/
 │  └─ router.ts    # POST /applications 지원서 제출 + zod 입력 검증
 ├─ auth/
@@ -85,7 +106,7 @@ src/
 │  └─ session.ts   # 세션 쿠키 옵션, requireUser 미들웨어
 └─ db/
    ├─ store.ts     # 저장소 인터페이스 (DB 와 무관)
-   ├─ postgres.ts  # PostgreSQL 구현 (web.users, web.sessions, web.applications)
+   ├─ postgres.ts  # PostgreSQL 구현 (web 스키마의 테이블)
    └─ migrations.ts # DB 구조 변경의 규칙 검사와 적용
 db/
 ├─ schema.sql      # DB 의 현재 모습 (읽기용, 테스트가 사용)
@@ -114,7 +135,8 @@ tests/             # vitest + supertest
 ## 아직 없는 것 (다음 후보)
 
 - 로그인 시도 횟수 제한 (`src/http/rateLimit.ts` 를 `/auth/login` 에도 걸면 된다)
-- 운영진 권한(role)과 지원서 조회·심사 API, 공지·게시판
+- 지원서 조회·심사 API, 공지·게시판
+- 부원이 쓰고 운영진이 검토해서 공개하는 절차, 글에 사진 올리기
 
 ## 배포 (동아리 서버)
 
