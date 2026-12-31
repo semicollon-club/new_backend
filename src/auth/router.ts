@@ -1,5 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
+import { tooMany } from "../http/rateLimit.js";
+import { DEVICE_COOKIE, DEVICE_TTL_MS } from "./device.js";
+import { createLoginLimit, TooManyFailures } from "./loginLimit.js";
 import { AuthError, type AuthService } from "./service.js";
 import { type CookiePolicy, readSessionToken, SESSION_COOKIE, sessionCookieOptions } from "./session.js";
 
@@ -26,6 +29,7 @@ const loginSchema = z.object({
 
 export function createAuthRouter(auth: AuthService, cookiePolicy: CookiePolicy): Router {
   const router = Router();
+  const loginLimit = createLoginLimit(auth);
 
   // 가입은 세션을 만들지 않는다 — 프론트가 성공 직후 /auth/login 을 따로 부른다.
   router.post("/register", async (req, res, next) => {
@@ -53,10 +57,15 @@ export function createAuthRouter(auth: AuthService, cookiePolicy: CookiePolicy):
         res.status(400).json({ error: "아이디와 비밀번호를 입력해 주세요." });
         return;
       }
-      const { user, token, expiresAt } = await auth.login(parsed.data);
+      const { user, token, expiresAt, device } = await loginLimit(req, parsed.data.username, () => auth.login(parsed.data));
       res.cookie(SESSION_COOKIE, token, sessionCookieOptions(cookiePolicy, expiresAt));
+      res.cookie(DEVICE_COOKIE, device, sessionCookieOptions(cookiePolicy, new Date(Date.now() + DEVICE_TTL_MS)));
       res.json({ user });
     } catch (e) {
+      if (e instanceof TooManyFailures) {
+        tooMany(res, e.waitMs, "로그인을 여러 번 실패했어요. 15분쯤 뒤에 다시 시도해 주세요.");
+        return;
+      }
       if (e instanceof AuthError && e.code === "INVALID_CREDENTIALS") {
         res.status(401).json({ error: e.message });
         return;

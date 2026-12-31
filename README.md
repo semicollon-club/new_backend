@@ -52,7 +52,7 @@ npm run dev               # http://localhost:8788/health → {"ok":true}
 | --- | --- | --- | --- |
 | `GET /health` | — | `200 {ok:true}` (배포된 서버는 `env`, `commit` 도) | — |
 | `POST /auth/register` | `{username, password, displayName}` | `201 {user}` (세션은 만들지 않음) | `400` 입력 오류, `409` 아이디 중복 |
-| `POST /auth/login` | `{username, password}` | `200 {user}` + `sid` 쿠키 | `400`, `401` |
+| `POST /auth/login` | `{username, password}` | `200 {user}` + `sid`, `device` 쿠키 | `400`, `401`, `429` 실패가 너무 많음 |
 | `POST /auth/logout` | — | `200 {ok:true}` + 쿠키 삭제 | — |
 | `GET /auth/me` | — (쿠키) | `200 {user}` 또는 `200 {user:null}` | — |
 | `GET /applications/status` | — | `200 {open, cohort}` | — |
@@ -103,6 +103,8 @@ src/
 ├─ auth/
 │  ├─ router.ts    # /auth/* 엔드포인트 + zod 입력 검증
 │  ├─ service.ts   # 가입·로그인·세션 로직 (bcrypt, 세션 토큰)
+│  ├─ loginLimit.ts # 로그인 실패 횟수 제한
+│  ├─ device.ts    # 로그인한 적이 있는 브라우저를 알아보는 쿠키
 │  └─ session.ts   # 세션 쿠키 옵션, requireUser 미들웨어
 └─ db/
    ├─ store.ts     # 저장소 인터페이스 (DB 와 무관)
@@ -122,6 +124,7 @@ tests/             # vitest + supertest
   SameSite 는 `COOKIE_SAMESITE` 로 정한다 (`lax` 기본, 다른 사이트 프론트면 `none` + `Secure` + `Partitioned`).
 - CSRF: 데이터를 바꾸는 요청(POST 등)은 `Origin` 헤더가 `WEB_ORIGINS` 에 있을 때만 받는다 (`src/http/originGuard.ts`).
 - 로그인 실패 시 아이디 존재 여부와 관계없이 같은 문구 + 같은 bcrypt 비용 (아이디 추측 방지).
+- 로그인 실패 횟수 제한 (`src/auth/loginLimit.ts`): 15분에 계정당 10번, 방문자 IP당 50번, 접속 서버당 300번을 넘으면 비밀번호를 확인하지 않고 `429` 로 답한다. 성공은 세지 않는다. 이 계정으로 로그인한 적이 있는 브라우저(`device` 쿠키)는 따로 10번까지 세므로, 남이 일부러 틀려도 주인은 쓰던 브라우저로 로그인할 수 있다. 메모리에 세며 서버 1대 기준이다.
 - CORS 는 `WEB_ORIGINS` 허용목록에 있는 origin 만 응답 헤더로 돌려준다 (`*` 사용 안 함).
 - 예상 못 한 오류는 상세를 숨기고 서버 로그에만 남긴다.
 
@@ -134,7 +137,6 @@ tests/             # vitest + supertest
 
 ## 아직 없는 것 (다음 후보)
 
-- 로그인 시도 횟수 제한 (`src/http/rateLimit.ts` 를 `/auth/login` 에도 걸면 된다)
 - 지원서 조회·심사 API, 공지·게시판
 - 부원이 쓰고 운영진이 검토해서 공개하는 절차, 글에 사진 올리기
 
