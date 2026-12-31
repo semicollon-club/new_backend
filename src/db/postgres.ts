@@ -1,7 +1,10 @@
 import pg from "pg";
 import {
+  type ActivityContent,
   type ApplicationRecord,
+  DuplicateSlugError,
   DuplicateUsernameError,
+  type ManagedActivity,
   type SessionUser,
   type Store,
   type UserRecord,
@@ -20,6 +23,26 @@ export interface Queryable {
 
 const UNIQUE_VIOLATION = "23505";
 
+// web.activities 에서 편집하는 열. ActivityContent 의 이름과 같다.
+const CONTENT = [
+  "slug", "status", "type", "title", "topic", "author", "artwork", "summary", "notes",
+  "tags", "aliases", "destination", "resources", "related", "featured",
+] as const;
+
+const SELECT_ACTIVITY = `select a.id, a.version, a.updated_at as "updatedAt", u.display_name as "updatedBy",
+    ${CONTENT.map((column) => `a.${column}`).join(", ")}
+  from web.activities a
+  left join web.users u on u.id = a.updated_by`;
+
+/** CONTENT 순서의 쿼리 값. pg 는 배열을 text[] 로 바꾸므로 jsonb 열은 직접 JSON 으로 만든다. */
+function contentValues(content: ActivityContent): unknown[] {
+  return CONTENT.map((key) => {
+    if (key === "destination") return content.destination && JSON.stringify(content.destination);
+    if (key === "resources") return JSON.stringify(content.resources);
+    return content[key];
+  });
+}
+
 export function createPostgresStore(db: Queryable): Store {
   return {
     async databaseStats() {
@@ -36,6 +59,8 @@ export function createPostgresStore(db: Queryable): Store {
       await db.query("select id, username, display_name, password_hash from web.users limit 0");
       await db.query("select token_hash, user_id, expires_at from web.sessions limit 0");
       await db.query("select id, cohort, name, student_id, major, contact, motivation, status from web.applications limit 0");
+      await db.query(`select id, position, version, updated_by, updated_at, ${CONTENT.join(", ")} from web.activities limit 0`);
+      await db.query("select user_id, granted_by from web.editors limit 0");
     },
 
     async insertUser(user: UserRecord) {
@@ -99,6 +124,97 @@ export function createPostgresStore(db: Queryable): Store {
          values ($1, $2, $3, $4, $5, $6, $7)`,
         [a.id, a.cohort, a.name, a.studentId, a.major, a.contact, a.motivation],
       );
+    },
+
+    async listPublishedActivities() {
+      const columns = CONTENT.filter((column) => column !== "status").join(", ");
+      const res = await db.query(
+        `select ${columns} from web.activities where status = 'published' order by position, created_at desc`,
+      );
+      const activities = res.rows as Omit<ActivityContent, "status">[];
+      // 관련 글로 고른 초안의 주소가 밖으로 나가지 않게 한다.
+      const slugs = new Set(activities.map(({ slug }) => slug));
+      return activities.map((activity) => ({ ...activity, related: activity.related.filter((slug) => slugs.has(slug)) }));
+    },
+
+    async listActivities() {
+      const res = await db.query(`${SELECT_ACTIVITY} order by a.position, a.created_at desc`);
+      return res.rows as ManagedActivity[];
+    },
+
+    async findActivity(id) {
+      const res = await db.query(`${SELECT_ACTIVITY} where a.id = $1`, [id]);
+      return (res.rows[0] as ManagedActivity | undefined) ?? null;
+    },
+
+    async insertActivity(id, content, userId) {
+      try {
+        await db.query(
+          `insert into web.activities (id, updated_by, position, ${CONTENT.join(", ")})
+           values ($1, $2, (select coalesce(min(position), 1) - 1 from web.activities),
+                   ${CONTENT.map((_, i) => `$${i + 3}`).join(", ")})`,
+          [id, userId, ...contentValues(content)],
+        );
+      } catch (e) {
+        if ((e as { code?: string }).code === UNIQUE_VIOLATION) throw new DuplicateSlugError();
+        throw e;
+      }
+    },
+
+    async updateActivity(id, version, content, userId) {
+      try {
+        const res = await db.query(
+          `update web.activities
+              set ${CONTENT.map((column, i) => `${column} = $${i + 4}`).join(", ")},
+                  version = version + 1, updated_by = $3, updated_at = now()
+            where id = $1 and version = $2`,
+          [id, version, userId, ...contentValues(content)],
+        );
+        return res.rowCount === 1;
+      } catch (e) {
+        if ((e as { code?: string }).code === UNIQUE_VIOLATION) throw new DuplicateSlugError();
+        throw e;
+      }
+    },
+
+    async deleteDraft(id, version) {
+      const res = await db.query("delete from web.activities where id = $1 and version = $2 and status = 'draft'", [id, version]);
+      return res.rowCount === 1;
+    },
+
+    async orderActivities(ids) {
+      if (ids.length === 0) return;
+      const places = ids.map((_, i) => `when $${i + 1} then ${i + 1}`).join(" ");
+      await db.query(
+        `update web.activities set position = case id ${places} end where id in (${ids.map((_, i) => `$${i + 1}`).join(", ")})`,
+        ids,
+      );
+    },
+
+    async isEditor(userId) {
+      const res = await db.query("select user_id from web.editors where user_id = $1", [userId]);
+      return res.rows.length > 0;
+    },
+
+    async listEditors() {
+      const res = await db.query(
+        `select u.id, u.username, u.display_name as "displayName"
+           from web.editors e
+           join web.users u on u.id = e.user_id
+          order by u.username`,
+      );
+      return res.rows as SessionUser[];
+    },
+
+    async addEditor(userId, grantedBy) {
+      await db.query("insert into web.editors (user_id, granted_by) values ($1, $2) on conflict (user_id) do nothing", [
+        userId,
+        grantedBy,
+      ]);
+    },
+
+    async removeEditor(userId) {
+      await db.query("delete from web.editors where user_id = $1", [userId]);
     },
 
     async close() {

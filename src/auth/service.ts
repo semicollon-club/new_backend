@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { DuplicateUsernameError, type Store } from "../db/store.js";
+import { createDevice, verifyDevice } from "./device.js";
 
 // 세션 방식: DB 에 세션을 두고, 쿠키에는 의미 없는 랜덤 토큰만 싣는다.
 // JWT 와 달리 서버에서 즉시 무효화(로그아웃·강제 만료)할 수 있다.
@@ -53,10 +54,11 @@ export function createAuthService(store: Store, now: () => Date = () => new Date
       return { id: user.id, username: user.username, displayName: user.displayName };
     },
 
+    /** 실패 횟수는 여기서 세지 않는다. 라우터가 loginLimit.ts 를 거쳐 부른다. */
     async login(input: {
       username: string;
       password: string;
-    }): Promise<{ user: PublicUser; token: string; expiresAt: Date }> {
+    }): Promise<{ user: PublicUser; token: string; expiresAt: Date; device: string }> {
       const user = await store.findUserByUsername(input.username.toLowerCase());
       const ok = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
       if (!user || !ok) {
@@ -69,7 +71,14 @@ export function createAuthService(store: Store, now: () => Date = () => new Date
         user: { id: user.id, username: user.username, displayName: user.displayName },
         token,
         expiresAt,
+        device: createDevice(user),
       };
+    },
+
+    /** 이 계정으로 로그인한 적이 있는 브라우저면 그 이름을, 아니면 null 을 돌려준다 (device.ts) */
+    async knownDevice(username: string, cookie: string): Promise<string | null> {
+      const user = await store.findUserByUsername(username.toLowerCase());
+      return user && verifyDevice(user, cookie);
     },
 
     async getSessionUser(token: string): Promise<PublicUser | null> {
